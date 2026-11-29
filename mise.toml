@@ -1,3 +1,5 @@
+min_version = "2026.11.12"
+
 # Rust is pinned once, in rust-toolchain.toml, for tools/pobr-data-adapter.
 [settings]
 idiomatic_version_file_enable_tools = ["rust"]

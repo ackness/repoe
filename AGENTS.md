@@ -107,6 +107,11 @@ mise run adapter:check                    # cargo fmt, clippy, test, engine-deps
 mise run adapter:keystones                # keystone rules of the published current game package (release/ci.json)
 mise run release:build -- --fetch --check # rebuild the highest declaration, compare with expect
 mise run release:publish -- --fetch       # dry run: build, check, stage, list refusals
+mise run release:prepare-patch -- --help  # pinned local acquisition, exports and input staging
+mise run release:inputs -- --help         # stage/publish inputs/<patch>-<n> Release
+mise run policy:rebind -- --help          # derive new policies and domains.json from staged inputs
+mise run release:declare -- --help        # derive inputs.lock.json and frozen-inputs.json
+mise run release:policy-draft -- --help   # draft unreviewed passive-tree policy entries from a forward receipt
 ```
 
 `mise tasks` lists the exporter tasks (`facts:candidate`, `tables:candidate`,
