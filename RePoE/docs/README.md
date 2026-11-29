@@ -39,12 +39,14 @@ Formats and contracts, grouped like the code. Release procedure:
 | [patch-preparation.md](release/patch-preparation.md) | `release:prepare-patch`: pinned local acquisition, exports and staging; stops before input publication |
 | [policy-rebinding.md](release/policy-rebinding.md) | `policy:rebind`: new policy identities and domain references from staged inputs |
 | [declaration-derivation.md](release/declaration-derivation.md) | `release:declare`: `inputs.lock.json` and `frozen-inputs.json` from the predecessor declaration and staged inputs |
+| [forward-build.md](release/forward-build.md) | Forward build mode (`adapter_mode: "forward"`), issue aggregation, `release:policy-draft` and D40 publication refusal |
 | [content-diff.md](release/content-diff.md) | Cross-patch byte classes and the bounded informational content/reference report |
 | [pobr_crafting_catalog.md](release/pobr_crafting_catalog.md) | The `crafting-catalog` job |
 | [pobr_historical_trees.md](release/pobr_historical_trees.md) | The `historical-trees` job |
 | [pobr_gem_descriptions.md](release/pobr_gem_descriptions.md) | The `gem-descriptions` job (English gem descriptions) |
 | [pobr_item_class_names.md](release/pobr_item_class_names.md) | The opt-in `item-class-names` job (English item class names) |
 | [buff_source_reconciliation.md](release/buff_source_reconciliation.md) | The retained buff-source reconciliation in `sources/` |
+| [game-0.5.5.8.md](release/game-0.5.5.8.md) | The 0.5.5.8 game declaration inputs, source review and rebuild record |
 
 The adapter jobs are documented with the adapter:
 [README](../../tools/pobr-data-adapter/README.md), one

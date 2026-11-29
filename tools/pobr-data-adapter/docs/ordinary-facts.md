@@ -24,10 +24,13 @@ runtime profile.
 | `--ordinary-domain minions` and `--ordinary-domain spectres` | Shared actor-field producer with fixed curated membership | [Actors](ordinary-actors.md) |
 | `--ordinary-domain granted-effect-minions` | Curated actor links with the target support-gating boolean | [Minion links](ordinary-minion-links.md) |
 | `--ordinary-domain passive-tree` | Target graph, names and complete supported stat text from explicit tree reference/CSD inputs, with field-scoped compatibility | [Passive tree](ordinary-passive-tree.md) |
+| `--ordinary-domain passive-jewel-slots` | Target passive jewel slots from pinned `PassiveJewelSlots` and `PassiveSkills` facts with selected-table supplement | [Passive jewel slots](ordinary-passive-jewel-slots.md) |
 | `--ordinary-domain runtime-constants` | Foundation constant files and optional existing ailment DTO, with explicit selected legacy inputs | [Runtime constants](ordinary-runtime-constants.md) |
 | `--ordinary-domain socketables` | Target rune/augment membership, restrictions and complete supported effect text, with exact whole-entry compatibility and selected translation-library consumption | [Socketables](ordinary-socketables.md) |
 | `--ordinary-domain stat-descriptions` | Unscaled global singleton templates from pinned RePoE descriptions, with explicit field-scoped compatibility | [Stat descriptions](ordinary-stat-descriptions.md) |
 | `--ordinary-domain catalysts` | Existing quality catalog/codec with a pinned supplemental physical table package | [Catalysts](ordinary-catalysts.md) |
+| `--ordinary-domain boss-poise` | Boss preset poise thresholds from target `MonsterVarieties` with an explicitly pinned preset policy | [Boss poise](ordinary-boss-poise.md) |
+| `--ordinary-domain item-grants` | Reservation-free item-granted skill bases from target `ItemInherentSkills`, `BaseItemTypes` and `SkillGems` with an explicit interpretation policy | [Item grants](ordinary-item-grants.md) |
 | `--ordinary-domain unarmed-data` | Target Characters with the existing verified player metadata archive | [Unarmed data](ordinary-unarmed.md) |
 | `--ordinary-domain uniques` | Structured unique->base->mods/roll/variant relation from the pinned retained unique catalog, with target base verification | [Uniques](ordinary-uniques.md) |
 
