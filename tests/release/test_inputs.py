@@ -1,8 +1,12 @@
-"""Offline tests for RePoE.release.inputs: deterministic input packages, lock entries and the publish plan."""
+"""Offline tests for RePoE.release.inputs: deterministic input packaging and validation.
+
+The inputs/<patch>-<n> publish entry point is retired; publication coverage
+lives in tests/release/test_facts_publish.py. These tests cover what capture
+tooling keeps using: package(), collect(), staging() and receipt_problems().
+"""
 
 import contextlib
 import io
-import json
 import os
 from pathlib import Path
 import tempfile
@@ -11,14 +15,21 @@ from unittest import mock
 import zipfile
 
 from RePoE.client import export_receipt
-from RePoE.release.pins import decode, encoded, pin, runtime_encoded
-from RePoE.release import assets, build, crafting_catalog, inputs, publish
+from RePoE.native import crafting_facts
+from RePoE.release.pins import decode, encoded, pin, write_zip
+from RePoE.release import china_text, inputs, publish
 from tests.client.test_export_receipt import DIRTY, candidate, receipt_for, sibling
-from tests.release.test_build import serve, zip_bytes
-from tests.release.test_crafting_catalog import crafting_package, fixture as crafting_fixture
 from tests.release.test_publish import GitRepoCase, Runner, git
 
 TARGET = {"game": "poe2", "game_patch": "9.9", "realm": "international"}
+
+
+def zip_bytes(members):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, raw in members.items():
+            archive.writestr(name, raw)
+    return buffer.getvalue()
 
 
 def tree(root, files):
@@ -62,6 +73,51 @@ def china_files():
     return receipted(files)
 
 
+def crafting_files(receipted_=True, **receipt_identity):
+    """A minimal crafting export directory: its own manifest, one payload, the sibling receipt."""
+    payload = b'{"crafting": true}\n'
+    manifest = {
+        "format": crafting_facts.FORMAT,
+        "source_identity": TARGET,
+        export_receipt.FIELD: export_receipt.SCHEMA,
+        "producer": {"exporter": "RePoE.native.crafting_facts", "files": {}},
+        "input_package": {"manifest": pin(b"facts input manifest")},
+        "files": {"crafting.json": pin(payload)},
+    }
+    manifest_raw = encoded(manifest)
+    files = {"manifest.json": manifest_raw, "crafting.json": payload}
+    receipt = decode(receipt_for(manifest_raw, **receipt_identity))
+    return files, receipt
+
+
+class ChinaPublishTest(GitRepoCase):
+    def test_public_cli_stages_derived_assets_on_its_own_channel(self):
+        root = Path(self.temporary.name)
+        commit = git(self.repo, "rev-parse", "HEAD").strip()
+        source = tree(root / "capture", receipted(china_files(), commit=commit))
+        output = io.StringIO()
+        runner = Runner(self.repo)
+        with contextlib.redirect_stdout(output):
+            china_text.main(
+                [
+                    "--repo",
+                    str(self.repo),
+                    "--stage",
+                    str(root / "stage"),
+                    "--patch",
+                    "9.9",
+                    "--dir",
+                    str(source),
+                    "--dry-run",
+                ],
+                runner=runner,
+            )
+        runner.assert_no_publication(self)
+        self.assertIn("tag: china-text/9.9-1", output.getvalue())
+        assets = root / "stage/china-text-poe2-9.9/assets"
+        self.assertEqual({p.name for p in assets.iterdir()}, {"repoe-china-text-9.9.zip", "SHA256SUMS"})
+
+
 class PackageTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -90,51 +146,54 @@ class PackageTest(unittest.TestCase):
             self.assertEqual(spec["manifest"], pin(archive.read("manifest.json")))
             self.assertEqual(spec["expanded_bytes"], sum(info.file_size for info in archive.infolist()))
 
-    def test_lock_entries_open_as_release_packages(self):
+    def test_lock_entries_pin_the_staged_packages(self):
         staged = inputs.stage({"ordinary": self.source}, TARGET, self.root / "stage")
-        (entry,) = inputs.lock_entries(staged, "inputs/9.9-1").values()
+        entries = inputs.lock_entries(staged, "inputs/9.9-1")
+        (entry,) = entries.values()
         self.assertEqual((entry["repository"], entry["tag"]), ("ackness/repoe", "inputs/9.9-1"))
+        self.assertEqual(entry["asset"], staged["packages"]["ordinary"]["asset"])
+        self.assertEqual(entry["sha256"], staged["packages"]["ordinary"]["sha256"])
         raw = (self.root / "stage/assets" / entry["asset"]).read_bytes()
-        host = self.root / "host/ackness/repoe/releases/download/inputs/9.9-1"
-        host.mkdir(parents=True)
-        (host / entry["asset"]).write_bytes(raw)
-        with mock.patch.dict(os.environ, {"REPOE_RELEASE_BASE_URL": serve(self, self.root / "host", redirect=True)}):
-            package = build.open_package(None, "ordinary", entry, self.root / "cache", True)
-        self.assertEqual(package.read("supplement/b/c.json"), b"[1]\n")
-        # open_package downloaded through assets.fetch; the cache holds the verified bytes.
-        self.assertEqual((self.root / "cache/downloads" / entry["sha256"]).read_bytes(), raw)
+        self.assertEqual(pin(raw), {k: entry[k] for k in ("bytes", "sha256")})
 
-    def test_crafting_export_keeps_its_manifest_and_supplies_the_build_lock_fields(self):
-        facts = crafting_fixture()
-        expected, raw = crafting_package(
-            facts, target=TARGET, producers=crafting_catalog.CURRENT_PRODUCERS, receipted=True
-        )
-        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            files = {name: archive.read(name) for name in archive.namelist()}
+    def test_crafting_export_keeps_its_manifest_and_supplies_the_lock_fields(self):
+        files, receipt = crafting_files()
         source = tree(self.root / "crafting", files)
-        beside = sibling(source)
-        beside.write_bytes(encoded(expected["export_receipt"]))
+        sibling(source).write_bytes(encoded(receipt))
         staged = inputs.stage({"crafting": source}, TARGET, self.root / "crafting-stage", tag="inputs/9.9-1")
-        entry = json.loads((staged["directory"] / "lock.json").read_text())["crafting"]
-        assets.validate(entry)
-        for key in ("publication", "producer", "input_manifest", "manifest", "expanded_bytes", "export_receipt"):
-            self.assertEqual(entry[key], expected[key])
-        self.assertEqual(staged["receipts"], {"crafting:export_receipt": expected["export_receipt"]})
-        archive_path = staged["directory"] / "assets" / entry["asset"]
+        spec = staged["packages"]["crafting"]
+        for key in ("publication", "producer", "input_manifest", "export_receipt"):
+            self.assertIn(key, spec)
+        self.assertEqual(spec["publication"], "published")
+        self.assertEqual(spec["producer"], decode(files["manifest.json"])["producer"])
+        self.assertEqual(spec["export_receipt"], receipt)
+        self.assertEqual(staged["receipts"], {"crafting:export_receipt": receipt})
+        archive_path = staged["directory"] / "assets" / spec["asset"]
         with zipfile.ZipFile(archive_path) as archive:
             self.assertEqual(set(archive.namelist()), set(files))
             self.assertEqual(archive.read("manifest.json"), files["manifest.json"])
-            self.assertEqual(crafting_catalog.facts_document(archive, entry, TARGET), facts)
-        build.write_new(self.root / "cache/downloads" / entry["sha256"], archive_path.read_bytes())
-        opened = build.open_package(None, "crafting", entry, self.root / "cache", False)
-        self.assertEqual(decode(opened.read("crafting.json")), facts)
-        beside.unlink()
+        # The exported manifest bytes pin the payload: changing it refuses the package.
+        sibling(source).unlink()
         with self.assertRaises(FileNotFoundError):
             inputs.stage({"crafting": source}, TARGET, self.root / "missing-crafting-receipt")
-        beside.write_bytes(encoded(expected["export_receipt"]))
+        sibling(source).write_bytes(encoded(receipt))
         (source / "crafting.json").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "Member size mismatch|Byte pin mismatch"):
             inputs.stage({"crafting": source}, TARGET, self.root / "refused-crafting")
+
+    def test_crafting_source_identity_must_match_the_target(self):
+        files, receipt = crafting_files()
+        for key, actual in (("game_patch", "8.8"), ("realm", "china")):
+            with self.subTest(key=key, actual=actual):
+                identity = {**TARGET, key: actual}
+                manifest = decode(files["manifest.json"])
+                manifest["source_identity"] = identity
+                manifest_raw = encoded(manifest)
+                changed = {**files, "manifest.json": manifest_raw}
+                source = tree(self.root / f"crafting-{key}", changed)
+                sibling(source).write_bytes(receipt_for(manifest_raw))
+                with self.assertRaisesRegex(ValueError, f"source_identity.{key}: expected"):
+                    inputs.stage({"crafting": source}, TARGET, self.root / f"crafting-{key}-stage")
 
     def test_candidate_patch_and_realm_are_checked_in_every_package_and_envelope(self):
         manifests = (
@@ -158,7 +217,7 @@ class PackageTest(unittest.TestCase):
                             members = {member: raw}
                             for _ in range(depth - 1):
                                 members = {"inner.zip": zip_bytes(members)}
-                            build.write_zip(path, members)
+                            write_zip(path, members)
                             expected_file = f"{path}!" + "inner.zip!" * (depth - 1) + member
                         else:
                             tree(source, {member: raw})
@@ -217,7 +276,7 @@ class PackageTest(unittest.TestCase):
                     files = {"candidate/manifest.json": raw}
                     if nested:
                         source.mkdir()
-                        build.write_zip(source / "envelope.ZIP", files)
+                        write_zip(source / "envelope.ZIP", files)
                     else:
                         tree(source, files)
                     with self.assertRaisesRegex(ValueError, "candidate/manifest.json: no export receipt"):
@@ -226,7 +285,9 @@ class PackageTest(unittest.TestCase):
         manifest = candidate()
         source = self.root / "nested-rehearsal"
         source.mkdir()
-        build.write_zip(source / "envelope.zip", receipted({"candidate/manifest.json": manifest}, rehearsal=True))
+        write_zip(
+            source / "envelope.zip", receipted({"candidate/manifest.json": manifest}, rehearsal=True, dirty_paths=DIRTY)
+        )
         staged = inputs.stage({"ordinary": source}, TARGET, self.root / "nested-stage")
         self.assertEqual(
             publish.unpublishable(staged["receipts"]),
@@ -234,7 +295,7 @@ class PackageTest(unittest.TestCase):
         )
         # A bare candidate at an archive root is not a release package manifest.
         (source / "envelope.zip").unlink()
-        build.write_zip(source / "envelope.zip", {"manifest.json": manifest})
+        write_zip(source / "envelope.zip", {"manifest.json": manifest})
         with self.assertRaisesRegex(ValueError, "envelope.zip!manifest.json: candidate manifest must be inside"):
             inputs.stage({"ordinary": source}, TARGET, self.root / "bare-stage")
 
@@ -338,169 +399,29 @@ class PackageTest(unittest.TestCase):
             beside.write_bytes(original)
 
 
-class MainTest(GitRepoCase):
+class StagingTest(unittest.TestCase):
+    """The staging swap keeps the previous successful stage for later validation."""
+
     def setUp(self):
-        super().setUp()
-        self.head = git(self.repo, "rev-parse", "HEAD").strip()
-        self.source = tree(Path(self.temporary.name) / "source", {"a.json": b"{}\n"})
-        self.stage = Path(self.temporary.name) / "stage"
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.source = tree(self.root / "source", {"a.json": b"{}\n"})
 
-    def run_main(self, *extra, runner=None):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        runner = runner or Runner(self.repo)
-        argv = ["--repo", str(self.repo), "--stage", str(self.stage), "--patch", "9.9"]
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            try:
-                inputs.main([*argv, "--package", f"ordinary={self.source}", *extra], runner=runner)
-                code = 0
-            except SystemExit as exit:
-                code = exit.code
-        return code, stdout.getvalue() + stderr.getvalue(), runner
+    def tearDown(self):
+        self.temporary.cleanup()
 
-    def test_export_receipts_must_be_clean_and_from_a_commit_on_origin_master(self):
-        manifest = candidate("repoe-native-facts/v4")
-        beside = self.source / "facts.export-receipt.json"
-        tree(self.source, {"facts/manifest.json": manifest})
-        unpushed = self.commit("unpushed.txt")
-        git(self.repo, "reset", "-q", "--hard", self.head)
-        for expected, identity in (
-            ("ordinary:facts.export-receipt.json is a rehearsal", {"rehearsal": True, "dirty_paths": DIRTY}),
-            ("ordinary:facts.export-receipt.json is a rehearsal", {"rehearsal": True}),
-            (f"export commit {unpushed} is not on origin/master (1 receipts", {"commit": unpushed}),
-            (f"export commit {'e' * 40} cannot be checked against origin/master", {"commit": "e" * 40}),
-        ):
-            with self.subTest(expected=expected):
-                beside.write_bytes(receipt_for(manifest, **{"commit": self.head, **identity}))
-                for mode in ((), ("--yes",)):
-                    code, output, runner = self.run_main(*mode)
-                    self.assertEqual(code, 1, output)
-                    self.assertIn("publish refused:", output)
-                    self.assertIn(expected, output)
-                    self.assertEqual([c for c in runner.commands() if c != "gh auth status"], [])
-        self.assertEqual(git(self.repo, "tag", "--list"), "")
-        beside.write_bytes(receipt_for(manifest, commit=self.head))
-        code, output, runner = self.run_main("--yes")
-        self.assertEqual(code, 0, output)
-        self.assertIn("gh release create", runner.commands())
-
-    def test_crafting_receipt_reaches_the_existing_publication_and_ancestry_gates(self):
-        _, raw = crafting_package(
-            crafting_fixture(), target=TARGET, producers=crafting_catalog.CURRENT_PRODUCERS, receipted=True
-        )
-        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            source = tree(self.stage.parent / "crafting", {name: archive.read(name) for name in archive.namelist()})
-        beside = sibling(source)
-        manifest = (source / "manifest.json").read_bytes()
-        for changes, reason in (
-            ({"rehearsal": True, "dirty_paths": DIRTY}, "crafting:export_receipt is a rehearsal"),
-            ({"rehearsal": True}, "crafting:export_receipt is a rehearsal"),
-            ({"commit": "e" * 40}, "cannot be checked against origin/master"),
-            ({}, None),
-        ):
-            beside.write_bytes(receipt_for(manifest, **{"commit": self.head, **changes}))
-            for mode in ((), ("--yes",)) if reason else ((),):
-                with self.subTest(changes=changes, mode=mode):
-                    code, output, runner = self.run_main("--package", f"crafting={source}", *mode)
-                    self.assertEqual(code, 1 if reason else 0, output)
-                    if reason:
-                        self.assertIn(reason, output)
-                    self.assertEqual([c for c in runner.commands() if c != "gh auth status"], [])
-        self.assertEqual(git(self.repo, "tag", "--list"), "")
-
-    def test_matching_published_assets_still_require_publishable_crafting_receipts(self):
-        _, raw = crafting_package(
-            crafting_fixture(), target=TARGET, producers=crafting_catalog.CURRENT_PRODUCERS, receipted=True
-        )
-        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            source = tree(self.stage.parent / "crafting", {name: archive.read(name) for name in archive.namelist()})
-        manifest = (source / "manifest.json").read_bytes()
-        clean_receipt = receipt_for(manifest, commit=self.head)
-        sibling(source).write_bytes(clean_receipt)
-        published = inputs.stage(
-            {"ordinary": self.source, "crafting": source}, TARGET, self.stage.parent / "published", tag="inputs/9.9-1"
-        )
-        git(self.repo, "tag", "-a", "-m", "published", "inputs/9.9-1")
-        git(self.repo, "push", "-q", "origin", "refs/tags/inputs/9.9-1")
-        git(self.repo, "checkout", "-q", "-b", "unreviewed-export")
-        off_branch = self.commit("unreviewed.txt")
-        git(self.repo, "checkout", "-q", "master")
-
-        def download(command):
-            directory = Path(command[command.index("--dir") + 1])
-            for name in published["assets"]:
-                (directory / name).write_bytes((published["directory"] / "assets" / name).read_bytes())
-            return 0, b""
-
-        for changes, reason in (
-            ({"rehearsal": True, "dirty_paths": DIRTY}, "crafting:export_receipt is a rehearsal"),
-            ({"rehearsal": True}, "crafting:export_receipt is a rehearsal"),
-            ({"commit": off_branch}, f"export commit {off_branch} is not on origin/master"),
-            ({}, None),
-        ):
-            changed_receipt = receipt_for(manifest, **{"commit": self.head, **changes})
-            if reason:
-                self.assertNotEqual(changed_receipt, clean_receipt)
-            sibling(source).write_bytes(changed_receipt)
-            for mode in ((), ("--yes",)):
-                with self.subTest(changes=changes, mode=mode):
-                    runner = Runner(self.repo, gh={"view": (0, b"", b'{"isDraft":false}'), "download": download})
-                    code, output, _ = self.run_main("--package", f"crafting={source}", *mode, runner=runner)
-                    self.assertEqual(code, 1 if reason else 0, output)
-                    if reason:
-                        self.assertIn("release:inputs: refusing to publish:", output)
-                        self.assertIn(reason, output)
-                        self.assertNotIn("already published:", output)
-                        self.assertNotIn("inputs.lock.json packages:", output)
-                        self.assertNotIn('"export_receipt"', output)
-                    else:
-                        self.assertIn("already published: inputs/9.9-1", output)
-                        self.assertIn("inputs.lock.json packages:", output)
-                    self.assertEqual(
-                        runner.commands(),
-                        (["gh auth status"] if mode else []) + ["gh release view", "gh release download"],
-                    )
-                    staged = self.stage / "inputs-poe2-international-9.9"
-                    lock = decode((staged / "lock.json").read_bytes())
-                    self.assertEqual(lock["crafting"]["export_receipt"], decode(changed_receipt))
-                    for name, expected in published["assets"].items():
-                        self.assertEqual(build.file_pin(staged / "assets" / name), expected)
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), self.head)
-        self.assertEqual(git(self.repo, "tag", "--list"), "inputs/9.9-1\n")
-
-    def test_dry_run_stages_and_prints_the_lock_entries(self):
-        code, output, runner = self.run_main()
-        self.assertEqual(code, 0, output)
-        self.assertIn(f"tag: inputs/9.9-1 -> {self.head}", output)
-        self.assertIn("dry run: nothing was tagged", output)
-        self.assertEqual(runner.calls, [])
-        lock = json.loads((self.stage / "inputs-poe2-international-9.9/lock.json").read_text())
-        self.assertEqual(lock["ordinary"]["tag"], "inputs/9.9-1")
-        self.assertIn(runtime_encoded(lock).decode().rstrip(), output)
-        assets.validate(lock["ordinary"])
+    def stage(self):
+        return inputs.stage({"ordinary": self.source}, TARGET, self.root / "stage", tag="inputs/9.9-1")
 
     def test_failed_packaging_keeps_the_previous_successful_stage(self):
-        code, output, _ = self.run_main()
-        self.assertEqual(code, 0, output)
-        directory = self.stage / "inputs-poe2-international-9.9"
+        self.stage()
+        directory = self.root / "stage"
         before = {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
-        (self.source / "a.json").write_bytes(b"new ordinary bytes")
-        invalid = tree(self.stage.parent / "invalid", {"manifest.json": b"{}"})
-        code, output, _ = self.run_main("--package", f"later={invalid}")
-        self.assertEqual(code, 1)
-        self.assertIn("manifest.json is reserved", output)
+        invalid = tree(self.root / "invalid", {"manifest.json": b"{}"})
+        with self.assertRaisesRegex(ValueError, "manifest.json is reserved"):
+            inputs.stage({"ordinary": self.source, "later": invalid}, TARGET, directory)
         after = {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
         self.assertEqual(after, before)
-        for owner, function, error in (
-            (inputs, "release_body", OSError("notes failed")),
-            (publish, "release_steps", ValueError("Release assets differ")),
-        ):
-            with self.subTest(function=function), mock.patch.object(owner, function, side_effect=error):
-                code, output, _ = self.run_main()
-                self.assertEqual(code, 1)
-                self.assertIn(str(error), output)
-                self.assertEqual(
-                    {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}, before
-                )
         rename = Path.rename
 
         def fail_swap(path, target):
@@ -508,43 +429,58 @@ class MainTest(GitRepoCase):
                 raise OSError("swap failed")
             return rename(path, target)
 
-        with mock.patch.object(Path, "rename", fail_swap):
-            code, output, _ = self.run_main()
-        self.assertEqual(code, 1)
-        self.assertIn("swap failed", output)
+        with mock.patch.object(Path, "rename", fail_swap), self.assertRaises(OSError):
+            inputs.stage({"ordinary": self.source}, TARGET, directory, tag="inputs/9.9-1")
         self.assertEqual(
             {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}, before
         )
-        code, output, _ = self.run_main()
-        self.assertEqual(code, 0, output)
-        self.assertNotEqual((directory / "lock.json").read_bytes(), before[Path("lock.json")])
+        # A retry succeeds: the failed swap never half-replaced the stage.
+        restaged = inputs.stage({"ordinary": self.source}, TARGET, directory, tag="inputs/9.9-2")
+        self.assertIn("inputs/9.9-2", (directory / "release-notes.md").read_text())
+        self.assertNotEqual(restaged["assets"]["SHA256SUMS"], before[Path("assets/SHA256SUMS")])
 
-    def test_yes_publishes_with_the_next_number_and_never_reuses_one(self):
-        git(self.repo, "tag", "-a", "-m", "earlier", "inputs/9.9-1", "HEAD")
-        git(self.repo, "push", "-q", "origin", "refs/tags/inputs/9.9-1")
-        self.commit("b.txt")
-        git(self.repo, "push", "-q", "origin", "master")
-        code, output, runner = self.run_main("--yes")
-        self.assertEqual(code, 0, output)
+    def test_staging_replaces_only_its_own_directory(self):
+        foreign = self.root / "foreign"
+        foreign.mkdir()
+        (foreign / "keep.txt").write_text("x")
+        with self.assertRaisesRegex(ValueError, "non-publish directory"):
+            inputs.stage({"ordinary": self.source}, TARGET, foreign)
+        self.assertTrue((foreign / "keep.txt").exists())
+        inputs.stage({"ordinary": self.source}, TARGET, self.root / "stage")
+        inputs.stage({"ordinary": self.source}, TARGET, self.root / "stage")  # its own: replaced
+
+
+class ReceiptProblemsTest(GitRepoCase):
+    """receipt_problems: rehearsal/dirty refusals plus export-commit ancestry against origin/master."""
+
+    def setUp(self):
+        super().setUp()
+        self.head = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def receipt(self, **identity):
+        manifest = candidate("repoe-native-facts/v4")
+        raw = receipt_for(manifest, **{"commit": self.head, **identity})
+        return {"ordinary:facts.export-receipt.json": decode(raw)}
+
+    def test_clean_receipts_from_master_commits_pass(self):
+        self.assertEqual(inputs.receipt_problems(self.repo, self.receipt()), [])
+
+    def test_rehearsal_or_dirty_receipts_are_listed(self):
+        problems = inputs.receipt_problems(self.repo, self.receipt(rehearsal=True, dirty_paths=DIRTY))
+        self.assertEqual(problems, ["ordinary:facts.export-receipt.json is a rehearsal"])
+        problems = inputs.receipt_problems(self.repo, self.receipt(rehearsal=True))
+        self.assertEqual(problems, ["ordinary:facts.export-receipt.json is a rehearsal"])
+
+    def test_export_commits_must_be_on_origin_master(self):
+        unpushed = self.commit("unpushed.txt")
+        git(self.repo, "reset", "-q", "--hard", self.head)
+        problems = inputs.receipt_problems(self.repo, self.receipt(commit=unpushed))
         self.assertEqual(
-            runner.commands(), ["gh auth status", "git tag --annotate", "git push origin", "gh release create"]
+            problems,
+            [f"export commit {unpushed} is not on origin/master (1 receipts, e.g. ordinary:facts.export-receipt.json)"],
         )
-        self.assertIn("inputs/9.9-2", runner.calls[-1])
-        notes = (self.stage / "inputs-poe2-international-9.9/release-notes.md").read_text()
-        self.assertIn('"tag": "inputs/9.9-2"', notes)
-        # The game tags are another sequence: the remote's inputs/9.9-* tags do not advance game/9.9-<n>.
-        tags = publish.list_remote_tags(self.repo, prefix="")
-        self.assertIn("inputs/9.9-1", tags)
-        self.assertIn("inputs/9.9-2", tags)
-        head = git(self.repo, "rev-parse", "HEAD").strip()
-        self.assertEqual(publish.plan(self.repo, "9.9", head, tags)["sequence"], 1)
-
-    def test_yes_refuses_a_dirty_tree(self):
-        (self.repo / "a.txt").write_text("changed")
-        code, output, runner = self.run_main("--yes")
-        self.assertEqual(code, 1)
-        self.assertIn("refusing to publish", output)
-        self.assertEqual(runner.commands(), ["gh auth status"])
+        problems = inputs.receipt_problems(self.repo, self.receipt(commit="e" * 40))
+        self.assertRegex(problems[0], f"export commit {'e' * 40} cannot be checked against origin/master")
 
 
 if __name__ == "__main__":

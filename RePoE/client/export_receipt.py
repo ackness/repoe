@@ -8,7 +8,7 @@ only the constant ``producer_receipt`` field, so the same client data exports
 to the same manifest bytes on every commit that leaves its ``producer`` files
 alone, and a rehearsal writes the bytes of the real run.
 
-The exporters, ``release:inputs`` and ``release:build`` import this module, so
+The exporters and facts and China text publishers import this module, so
 it uses the standard library and ``source_io`` only.
 """
 
@@ -46,6 +46,7 @@ HISTORICAL_ARCHIVES = {"7e399fe98e62d4feab6518b454e255c47837ba04167d93b23c9a9e44
 DIRTY_PATHS = (
     "RePoE/native",
     "RePoE/client/*.py",
+    "RePoE/release/*.py",
     "RePoE/__init__.py",
     "schema",
     "pyproject.toml",

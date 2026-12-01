@@ -8,9 +8,9 @@ international CDN does not have, and there is no CDN to read it from. Instead,
 the owner copies the needed files from a local install on Windows, and
 `mise run client:capture` turns that copy into raw resources, a capture
 receipt and a schema-1 source lock. The existing `descriptions:candidate` and
-`tables:candidate` then read those resources, and `release:inputs` publishes
-only their derived text ([RELEASING.md](../../../RELEASING.md#china-client-capture-input)).
-For `china_text`, `release:inputs` enforces that procedure's exact file
+`tables:candidate` then read those resources, and `china-text:publish` publishes
+their derived text ([RELEASING.md](../../../RELEASING.md#china-client-capture-input)).
+`china-text:publish` enforces that procedure's exact file
 allowlist, candidate formats and manifest pins before staging. Extra or
 missing members name the offending file; capture directories and raw members
 are rejected.

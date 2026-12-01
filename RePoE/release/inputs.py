@@ -1,22 +1,12 @@
-"""Package a patch's extracted inputs and publish them as the GitHub Release ``inputs/<patch>-<n>``.
+"""Deterministic ZIP packaging and validation for native facts and China-text inputs.
 
-Each ``--package NAME=DIR`` becomes one deterministic zip,
-``repoe-input-<NAME>-<patch>.zip``: every regular file under ``DIR`` at its
-relative path, plus a root ``manifest.json`` (``repoe-release-input/v1``)
-pinning each file. A ``crafting`` package keeps its exporter's root manifest.
-The bytes depend only on the files, never on timestamps,
-the checkout or the commit. ``SHA256SUMS`` pins the zips. The command prints
-(and stages as ``lock.json``) the ``inputs.lock.json`` package entries that
-pin each zip as a Release asset, so ``release:build`` reads them by
-``{repository, tag, asset, bytes, sha256}``.
+This module only packages: the historical ``inputs/<patch>-<n>`` publish entry
+point is retired. ``facts:publish`` and ``china-text:publish`` are the release
+channels; capture tooling uses ``package()``/``stage()`` to assemble archives.
 
-Publishing works like ``release:publish``: without ``--yes`` nothing is
-tagged, pushed or released (the zips are staged under
-``.cache/release/publish/inputs-<game>-<realm>-<patch>/`` and the commands
-printed); ``--yes`` refuses a dirty tree, a HEAD not on origin/master, a stray
-local tag or a missing ``gh``, never gives a commit a second ``inputs/<patch>-*``
-number, and resumes an interrupted publish (push, create, or finish a complete
-draft). See RELEASING.md.
+Each directory becomes one deterministic zip with a root ``manifest.json``
+(``repoe-release-input/v1``) pinning every member file by byte size and SHA-256.
+Bytes depend only on the files, never on timestamps, the checkout or the commit.
 
 A candidate written by a native exporter must carry ``producer_receipt`` and
 have its export receipt beside its directory (``RePoE.client.export_receipt``).
@@ -24,7 +14,6 @@ A receipt that says rehearsal or dirty, or names a commit that is not on
 origin/master, is a listed problem and is never published.
 """
 
-import argparse
 from contextlib import contextmanager
 import io
 import os
@@ -35,10 +24,23 @@ import tempfile
 import zipfile
 
 from RePoE.client import export_receipt
-from RePoE.release.pins import archive_manifest, decode, encoded, pin, regular, relative, require, runtime_encoded
-from RePoE.release import build, crafting_catalog, publish
+from RePoE.native import crafting_facts
+from RePoE.release import publish
+from RePoE.release.pins import (
+    archive_manifest,
+    decode,
+    encoded,
+    file_pin,
+    pin,
+    regular,
+    relative,
+    require,
+    runtime_encoded,
+    write_zip,
+)
 
 SCHEMA = "repoe-release-input/v1"
+# The retired channel namespace: facts_archive still replays published inputs/<patch>-<n> tags.
 TAG_PREFIX = "inputs/"
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # Exact output layout from the China capture procedure. Raw client resources have no place here.
@@ -53,7 +55,7 @@ CHINA_MEMBERS = CHINA_CAPTURE | {
     for directory, (_, payloads) in CHINA_CANDIDATES.items()
     for member in (*payloads, "source-lock.json", "manifest.json")
 }
-CANDIDATE_FORMATS = export_receipt.FORMATS | {crafting_catalog.FORMAT}
+CANDIDATE_FORMATS = export_receipt.FORMATS | {crafting_facts.FORMAT}
 
 
 def asset_name(name, patch):
@@ -87,7 +89,7 @@ def validate_china_text(files):
         member = f"{directory}/manifest.json"
         manifest = document(member)
         require(manifest.get("format") == format_, f"china_text: invalid candidate format in {member}")
-        expected = {name: build.file_pin(files[f"{directory}/{name}"]) for name in (*payloads, "source-lock.json")}
+        expected = {name: file_pin(files[f"{directory}/{name}"]) for name in (*payloads, "source-lock.json")}
         require(manifest.get("files") == expected, f"china_text: derived file pins differ in {member}")
     for member, schema in (
         ("capture/capture-receipt.json", "repoe-client-capture-receipt/v1"),
@@ -129,7 +131,7 @@ def collect(directory, package_name=None):
 
 
 def validate_targets(archive, target, directory):
-    """Check candidate identities, including the facts inside a historical envelope zip."""
+    """Check candidate identities, including nested zips."""
 
     def check(raw, member):
         try:
@@ -159,11 +161,25 @@ def validate_targets(archive, target, directory):
     walk(archive, f"{Path(directory).absolute()}/")
 
 
-def package(name, directory, target, out):
-    """Write ``out/<asset>``; return its lock fields (asset, pins, manifest pin, expanded bytes) and export receipts."""
-    require(NAME.fullmatch(name), f"Invalid input package name: {name!r} (it becomes the lock key)")
+def _validate_crafting_archive(archive, spec, target):
+    """Verify a standalone crafting archive's manifest and member pins."""
+    manifest_raw, manifest = archive_manifest(archive, spec)
+    require(manifest.get("format") == crafting_facts.FORMAT, "Unexpected crafting manifest format")
+    identity = manifest.get("source_identity")
+    require(isinstance(identity, dict), "Crafting manifest missing source_identity")
+    for key, expected in target.items():
+        require(identity.get(key) == expected, f"crafting: source_identity.{key} mismatch")
+    for member, expected in manifest["files"].items():
+        require(pin(archive.read(member)) == expected, f"crafting: {member} changed while packaging")
+    if "export_receipt" in spec:
+        export_receipt.verify(encoded(spec["export_receipt"]), manifest_raw)
+
+
+def package(name, directory, target, out, *, filename=None):
+    """Write ``out/<asset>``; return its spec (asset, pins, manifest pin, expanded bytes) and export receipts."""
+    require(NAME.fullmatch(name), f"Invalid input package name: {name!r}")
     files = collect(directory, name)
-    pins = {member: build.file_pin(path) for member, path in files.items()}
+    pins = {member: file_pin(path) for member, path in files.items()}
     extra = {}
     if name == "crafting":
         require("manifest.json" in files, f"{directory}: crafting requires its exported manifest.json")
@@ -180,11 +196,11 @@ def package(name, directory, target, out):
             extra["export_receipt"] = decode(regular(sibling).read_bytes())
     else:
         manifest_raw = encoded({"schema": SCHEMA, "name": name, "target": target, "files": pins})
-    path = Path(out) / asset_name(name, target["game_patch"])
-    build.write_zip(path, {**files, "manifest.json": manifest_raw})
+    path = Path(out) / (filename or asset_name(name, target["game_patch"]))
+    write_zip(path, {**files, "manifest.json": manifest_raw})
     spec = {
         "asset": path.name,
-        **build.file_pin(path),
+        **file_pin(path),
         "manifest": pin(manifest_raw),
         "expanded_bytes": len(manifest_raw) + sum(p["bytes"] for n, p in pins.items() if n != "manifest.json"),
         **extra,
@@ -197,7 +213,7 @@ def package(name, directory, target, out):
             raise ValueError(f"{name}: {error}") from error
         # The files must not have changed while they were read.
         if name == "crafting":
-            crafting_catalog.facts_document(archive, {"repository": publish.REPOSITORY, **spec}, target)
+            _validate_crafting_archive(archive, spec, target)
             if "export_receipt" in spec:
                 receipts["export_receipt"] = spec["export_receipt"]
         else:
@@ -207,16 +223,25 @@ def package(name, directory, target, out):
     return spec, receipts
 
 
-def stage(packages, target, out, tag=None):
+def stage(packages, target, out, tag=None, *, filenames=None, notes_fn=None, tag_message_fn=None):
     """Package every ``{name: directory}`` into ``out/assets`` with ``SHA256SUMS``; no network or Git."""
-    with staging(packages, target, out, tag) as staged:
+    with staging(
+        packages,
+        target,
+        out,
+        tag,
+        filenames=filenames,
+        notes_fn=notes_fn,
+        tag_message_fn=tag_message_fn,
+    ) as staged:
         return staged
 
 
 @contextmanager
-def staging(packages, target, out, tag=None):
+def staging(packages, target, out, tag=None, *, filenames=None, notes_fn=None, tag_message_fn=None):
     """Keep the previous stage until the caller finishes validating its replacement."""
     out = Path(out)
+    filenames = filenames or {}
     for directory in packages.values():
         source, target_dir = Path(directory).resolve(), out.resolve()
         require(not target_dir.is_relative_to(source), f"The stage {out} is inside the input {directory}")
@@ -231,11 +256,11 @@ def staging(packages, target, out, tag=None):
         (pending / publish.MARKER).write_text("generated by RePoE.release.inputs\n")
         specs, receipts = {}, {}
         for name, directory in sorted(packages.items()):
-            specs[name], found = package(name, directory, target, assets)
+            specs[name], found = package(name, directory, target, assets, filename=filenames.get(name))
             receipts.update({f"{name}:{member}": receipt for member, receipt in found.items()})
         pins = {spec["asset"]: {k: spec[k] for k in ("bytes", "sha256")} for spec in specs.values()}
         (assets / "SHA256SUMS").write_text(publish.sha256sums({name: value["sha256"] for name, value in pins.items()}))
-        pins["SHA256SUMS"] = build.file_pin(assets / "SHA256SUMS")
+        pins["SHA256SUMS"] = file_pin(assets / "SHA256SUMS")
         staged = {
             "directory": out,
             "assets": dict(sorted(pins.items())),
@@ -244,25 +269,21 @@ def staging(packages, target, out, tag=None):
             "receipts": receipts,
         }
         if tag is not None:
-            (pending / "release-notes.md").write_text(release_body(staged, tag))
-            (pending / "tag-message.txt").write_text(tag_message(staged, tag))
+            body_builder = notes_fn or release_body
+            msg_builder = tag_message_fn or tag_message
+            (pending / "release-notes.md").write_text(body_builder(staged, tag))
+            (pending / "tag-message.txt").write_text(msg_builder(staged, tag))
             (pending / "lock.json").write_bytes(runtime_encoded(lock_entries(staged, tag)))
-        if out.exists():
-            out.rename(previous)
-        try:
-            pending.rename(out)
+        with publish.replace_stage(out, pending, previous):
             yield staged
-        except BaseException:
-            if out.exists():
-                out.rename(pending)
-            if previous.exists():
-                previous.rename(out)
-            raise
 
 
-def receipt_problems(repo, receipts):
+def receipt_problems(repo, receipts, *, rehearsal_warnings=None):
     """Why the staged export receipts cannot be published: a rehearsal, a dirty checkout or unreviewed code."""
     problems = publish.unpublishable(receipts)
+    if rehearsal_warnings is not None:
+        rehearsal_warnings.extend(f"formal publication blocked: {problem}" for problem in problems)
+        problems = []
     commits = {}
     for name, receipt in receipts.items():
         commits.setdefault(receipt["producer"]["commit"], []).append(name)
@@ -278,7 +299,7 @@ def receipt_problems(repo, receipts):
 
 
 def lock_entries(staged, tag, repository=publish.REPOSITORY):
-    """The ``inputs.lock.json`` ``packages`` entries pinning the staged zips as Release assets."""
+    """Release asset pin entries for the staged zips."""
     return {name: {"repository": repository, "tag": tag, **spec} for name, spec in staged["packages"].items()}
 
 
@@ -295,13 +316,11 @@ def release_body(staged, tag):
         lines.append(f"- `{spec['asset']}` ({name}): {spec['bytes']} bytes, SHA-256 `{spec['sha256']}`")
     lines += [
         "",
-        "Pin them in `release/<patch>[-<n>]/inputs.lock.json` with these `packages` entries:",
-        "",
         "```json",
         runtime_encoded(lock_entries(staged, tag)).decode().rstrip(),
         "```",
         "",
-        "Generated by `mise run release:inputs`.",
+        "Generated by `RePoE.release.inputs`.",
         "",
     ]
     return "\n".join(lines)
@@ -311,58 +330,3 @@ def tag_message(staged, tag):
     target = staged["target"]
     sums = publish.sha256sums({n: v["sha256"] for n, v in staged["assets"].items() if n != "SHA256SUMS"})
     return f"RePoE release inputs {target['game_patch']} ({tag})\n\n{sums}"
-
-
-def main(argv=None, runner=None):
-    parser = argparse.ArgumentParser(
-        prog="release:inputs", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    parser.add_argument("--patch", required=True, help="game patch, e.g. 0.5.5.6")
-    parser.add_argument("--game", default="poe2")
-    parser.add_argument("--realm", default="international")
-    parser.add_argument(
-        "--package", action="append", required=True, metavar="NAME=DIR", help="an input package (repeatable)"
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="stage and print the plan only (the default)")
-    mode.add_argument("--yes", action="store_true", help="tag, push and create the GitHub Release")
-    parser.add_argument("--repo", type=Path, default=build.ROOT, help=argparse.SUPPRESS)
-    parser.add_argument("--stage", type=Path, default=publish.STAGE, help=argparse.SUPPRESS)
-    args = parser.parse_args(argv)
-    run = runner or publish.default_runner(args.repo)
-    target = {"game": args.game, "game_patch": args.patch, "realm": args.realm}
-    try:
-        require(build.config_key(args.patch) is not None and "-" not in args.patch, f"Invalid patch {args.patch!r}")
-        packages = {}
-        for item in args.package:
-            name, separator, directory = item.partition("=")
-            require(separator and directory and name not in packages, f"Use unique NAME=DIR packages: {item!r}")
-            packages[name] = Path(directory)
-        commit, problems, warnings = publish.preflight(args.repo)
-        tags = publish.list_remote_tags(args.repo, prefix=TAG_PREFIX)
-        decision = publish.plan(args.repo, args.patch, commit, tags, prefix=TAG_PREFIX)
-        problems += decision["problems"]
-        if args.yes and (problem := publish.gh_problem(run)):
-            problems.append(problem)
-        if args.yes and (problems or warnings):
-            parser.exit(1, "release:inputs: refusing to publish:\n" + publish.bullets(problems + warnings))
-        sequence = decision["sequence"]
-        tag = publish.tag_name(args.patch, sequence if sequence is not None else "<n>", TAG_PREFIX)
-        with staging(packages, target, args.stage / f"inputs-{args.game}-{args.realm}-{args.patch}", tag) as staged:
-            directory = staged["directory"]
-            steps, action = publish.release_steps(run, staged, tag, commit, decision["action"])
-        problems += receipt_problems(args.repo, staged["receipts"])
-    except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile) as error:
-        parser.exit(1, f"release:inputs: {error}\n")
-    if steps is None and problems:
-        parser.exit(1, "release:inputs: refusing to publish:\n" + publish.bullets(problems))
-    print(f"inputs.lock.json packages: {build.display(directory / 'lock.json')}")
-    print(runtime_encoded(lock_entries(staged, tag)).decode(), end="")
-    if steps is None:
-        print(f"already published: {tag} names HEAD and its Release assets equal the staged ones")
-        return
-    publish.carry_out(parser, run, staged, tag, commit, steps, action, problems, warnings, args.yes)
-
-
-if __name__ == "__main__":
-    main()

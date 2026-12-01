@@ -157,11 +157,8 @@ top-level paths (`RePoE/native_facts.py`, `RePoE/schema_candidate.py`, ...).
 That includes the pinned 0.5.5.5 facts envelope (producer `e4140122`, retained
 as `ebcfa93be668109e576c80c2bdf2c44b23d523c6`; see the
 [commit map](../history-rewrite-20261103.json)) and every package derived from
-it. Consumers compare these maps with fixed copies, which are historical
-identities too and never follow a rename or edit: in `tools/pobr-data-adapter/`,
-`src/facts/trust.rs`, `tests/fixtures/ordinary-facts/*-producer*.json` and
-`tests/fixtures/native-facts/player-context-manifest.json`; in this package's
-release, `RePoE/release/crafting_catalog.py` `HISTORICAL_PRODUCERS`.
+it. Historical producer maps stay frozen as provenance records and never follow
+a rename or edit.
 
 `facts:validate` replays the export with the current tree and, for every
 profile beyond v1, requires the replayed `producer` to equal the package's.
@@ -213,7 +210,7 @@ last step (`RePoE/client/export_receipt.py`):
   run. The receipt is a sibling file because candidate directory inventories
   are closed.
 - `dirty` means a tracked change or an untracked file under the code and
-  environment the exporters load: `RePoE/native`, `RePoE/client/*.py`,
+  environment the exporters load: `RePoE/native`, `RePoE/client/*.py`, `RePoE/release/*.py`,
   `RePoE/__init__.py`, `schema`, `pyproject.toml`, `uv.lock`, `mise.toml` and
   `mise.lock`. Source locks, request files, declarations and policies do not
   count: they change for every patch before the export, and a candidate
@@ -224,16 +221,12 @@ last step (`RePoE/client/export_receipt.py`):
   bytes are those of a clean run and the receipt says `rehearsal: true`.
 - Before writing the receipt, the exporter checks that the checkout commit and
   dirty paths still match the start of the run; a change leaves no receipt.
-- `release:inputs` requires the field and a receipt that pins the manifest and
-  its target, and publishes only receipts that are clean, not a rehearsal and
-  from a commit on `origin/master`. `release:build` repeats the check, refuses
-  a rehearsal or dirty receipt and copies the commits into its `receipt.json`.
+- `facts:publish` and `china-text:publish` require the field and a receipt that
+  pins the manifest and its target, and publish only receipts that are clean,
+  not a rehearsal and from a commit on `origin/master`.
   These checks include candidate directories inside ZIPs; the frozen historical
-  package and envelope keep their existing acceptance. Crafting carries its
-  receipt in the lock entry to preserve its closed ZIP inventory
-  ([crafting facts](native_crafting_facts.md#output-contract)); its unreceipted
-  path requires the fixed historical producer keys.
-  `rehearsal` absent means false, in every receipt.
+  package and envelope keep their existing acceptance. `rehearsal` absent means
+  false, in every receipt.
 
 ## Physical tables
 

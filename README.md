@@ -2,42 +2,41 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-RePoE provides game data for Path of Exile tool developers. This fork maintains the PoE2 client exporters and game-data packages used by [PoBR](https://github.com/ackness/pobr), while retaining the upstream PoE1 and PoE2 parsers.
+RePoE provides game data for Path of Exile tool developers. This pure-Python fork maintains the PoE2 client acquisition, decoding and neutral facts pipeline consumed by [PoBR](https://github.com/ackness/pobr) and [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats), while retaining the upstream PoE1 and PoE2 parsers.
 
-RePoE reads client resources, preserves their identities and relationships, and turns selected facts into versioned JSON packages. Each package records its source bytes, producer and validation scope.
+RePoE reads client resources, preserves their physical identities and relationships, and packages them into deterministic versioned archives (`facts/<patch>-<n>` and `china-text/<patch>-<n>`). Each archive records its source pins, export receipts and validation scope.
 
 ## Start here
 
 | You want to… | Read |
 | --- | --- |
-| Consume a published game-data package | [GitHub Releases](https://github.com/ackness/repoe/releases) tagged `game/<patch>-<n>` ([what a Release contains](RELEASING.md#publish)) |
-| Set up the exporters or run a local export | [Development](#development) and [exporting data](#exporting-data) below |
-| Convert facts into PoBR runtime JSON | [Rust data adapter](tools/pobr-data-adapter/README.md) |
-| Build and publish a new PoBR game package | [RELEASING.md](RELEASING.md) (`release:build` → `release:publish` → PoBR `data:bump`) |
+| Consume a published facts archive | [GitHub Releases](https://github.com/ackness/repoe/releases) tagged `facts/<patch>-<n>` ([what a Release contains](RELEASING.md#publish)) |
+| Set up the exporters or run a local extraction | [Development](#development) and [exporting data](#exporting-data) below |
+| Extract and publish a new PoE2 patch (0 PRs) | [RELEASING.md](RELEASING.md) (`facts:extract` → `facts:publish` or `publish-facts.yml`) |
 | Inspect client resources and their provenance | [Client acquisition](RePoE/docs/client/client-sources.md) and [resource lookup](RePoE/docs/client/client-index.md) |
-| Find a domain's schema or validation limits | [Data contracts](#data-contracts) below and the [documentation index](RePoE/docs/README.md) |
-| Change code or data here | [AGENTS.md](AGENTS.md) (rules, layout, validation) and [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Find a native contract or archive layout | [Data contracts](#data-contracts) below and the [documentation index](RePoE/docs/README.md) |
+| Change code or schema here | [AGENTS.md](AGENTS.md) (rules, layout, validation) and [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Role in the PoBR ecosystem
 
-RePoE owns client facts and the game package; [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns language data; [PoBR](https://github.com/ackness/pobr) owns calculation and pins both packages. The responsibilities and boundaries are defined once, in PoBR's [data architecture](https://github.com/ackness/pobr/blob/master/docs/data-architecture.md); [data status](https://github.com/ackness/pobr/blob/master/docs/data-status.md) tracks current gaps.
+RePoE owns client acquisition, decoding and neutral facts (`facts/<patch>-<n>`, plus asynchronous `china-text/<patch>-<n>`); [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns translations and `locale/<patch>-<n>`; [PoBR](https://github.com/ackness/pobr) owns evergreen domain rules, `pobr-pack` compilation and the calculation engine.
 
 ## What is available
 
 | Layer | Contents | Consumer |
 | --- | --- | --- |
 | Client inputs | Explicit client resources, schema pins, acquisition receipts and resource digests | Exporters and source verification |
-| Native facts | DAT rows, passive graphs, gem and item identities, actor relationships, metadata and ordered CSD description branches | Domain adapters and the translation repository |
-| Game packages | PoBR runtime JSON, separately identified compatibility inputs and source receipts | PoBR's fixed-input pipeline |
+| Neutral facts (`facts/<patch>-<n>`) | Single deterministic `repoe-facts-<patch>.zip` holding F77 DAT/PSG facts, crafting facts, dynamic `.it` inheritance, supplemental DAT tables, CSD branch closures, pinned official passive tree reference and English + Traditional Chinese display tables | PoBR (`pobr-pack`) and `poe2-zh-cn-stats` |
+| China text (`china-text/<patch>-<n>`) | Asynchronous derived Simplified Chinese CSD and display tables (no raw client files) | `poe2-zh-cn-stats` |
 | Legacy exports | Stats, mods, base items, gems, classes, crafting and other upstream JSON formats | Existing PoE tooling |
 
-Packages have different scopes. A successful facts export does not establish complete gameplay semantics. Localized text does not establish numerical equivalence between international and China realms. Some runtime fields still retain explicitly pinned PoB2 or community interpretations; the domain contracts record these limits.
+Packages have different scopes. A successful facts export does not establish complete gameplay semantics. Localized text does not establish numerical equivalence between international and China realms.
 
 ## Consume a published package
 
-Each game package is a GitHub Release `game/<patch>-<n>` with three assets: `pobr-game-<patch>.zip`, its `receipt.json` (producer commit, contract, every input pin and the provenance class of every member) and `SHA256SUMS`. PoBR pins one Release, with the matching language Release, in `pipeline/data.lock.json` (`mise run data:bump`, see PoBR's [RELEASING.md](https://github.com/ackness/pobr/blob/master/RELEASING.md)). Consumers need no Python, Rust, client installation or checkout of this repository.
+Each facts release is a GitHub Release `facts/<patch>-<n>` with two assets: `repoe-facts-<patch>.zip` (root `manifest.json` using `repoe-release-input/v1`) and `SHA256SUMS`. Asynchronous China-realm text is published under `china-text/<patch>-<n>` as `repoe-china-text-<patch>.zip` + `SHA256SUMS`. Consumers need no Python, client installation or checkout of this repository.
 
-Packages published before Releases (and the older inputs `release:build` reads) live on orphan commits kept reachable by `handoff/*` tags. Those tags are never moved or deleted ([why](AGENTS.md#never-move-or-rewrite)): `release/<patch>[-<n>]/inputs.lock.json` addresses them by commit, path and SHA-256. New inputs are GitHub Releases `inputs/<patch>-<n>` (`mise run release:inputs`), addressed like game packages by repository, tag, asset and SHA-256.
+Historical `game/*`, `inputs/*` and `handoff/*` tags remain immutable ([why](AGENTS.md#never-move-or-rewrite)) for older consumers and provenance checks.
 
 ## Development
 
@@ -53,42 +52,29 @@ mise run check
 
 `mise.lock` pins Python and uv; `uv.lock` pins Python dependencies, including PyPoE's full Git revision. `setup` creates `.venv` with `uv sync --locked`. First-time setup needs network access; on Linux the declared package is a C compiler for dependencies published only as source.
 
-`check` validates the dependency lock and schema checksum, runs Ruff and the offline regression suite, and checks the CLI. It does not download a client or publish data. Use `mise run test` or `mise run lint` for a narrower check.
+`check` validates the dependency lock and schema checksum, runs Ruff and the offline regression suite (including Markdown link verification), and checks the CLI. It does not download a client or publish data. Use `mise run test` or `mise run lint` for a narrower check.
 
-The Rust adapter is a separate Cargo workspace with its own lock and root `rust-toolchain.toml`:
-
-```sh
-mise run adapter -- --help
-mise run adapter:check
-mise run adapter:keystones
-```
-
-`adapter:keystones` rebuilds the keystone rules of the published current game package (`current` in `release/ci.json`, via its `expect.package` pin) from its passive tree and compares bytes. Generated `RePoE/model/` files are maintained explicitly with `mise run models:generate -- [schema paths]`.
-
-CI runs `verify.yml` on every pull request and `release-build.yml` when the release build's inputs change; what each runs is described in [AGENTS.md](AGENTS.md#ci).
+CI runs `verify.yml` on every pull request and push to `master`; routine patch releases run via `publish-facts.yml` on `master` ([AGENTS.md](AGENTS.md#ci)).
 
 ## Exporting data
 
-For a legacy exporter, select a local client and a separate output directory:
+Single-command PoE2 facts extraction and publication:
 
 ```sh
-mise exec -- uv run --locked --offline repoe --help
-mise exec -- uv run --locked --offline repoe stat_translations --poe2 \
-  --file /path/to/client --outdir .cache/exports/client-descriptions
+mise run facts:extract -- --patch latest                    # fetch live CDN patch into .cache/release/facts-<patch>/
+mise run facts:extract -- --patch 0.5.5.10 --client-ggpk /path/to/PoE2
+mise run facts:publish -- --patch latest                    # dry run: extract, validate, stage, print plan
+mise run facts:publish -- --patch latest --yes              # publish facts/<patch>-<n> on clean master
 ```
 
-PoE2 `stat_translations` reads client descriptions by default. Optional offline trade-text associations require an explicitly supplied snapshot; see the [description contract](RePoE/docs/stat_translations.md#poe2-offline-trade-candidates). `uv --offline` only controls dependency resolution: `--file` selects local client data, and other exporter modules may have their own network behavior.
-
-Native exporters use explicit source locks and verified raw resources. For example:
+Upstream legacy exporters run through the `repoe` CLI:
 
 ```sh
-mise run facts:candidate -- --source-lock /path/to/source-lock.json \
-  --source SOURCE_KEY --raw /path/to/raw-resources --out .cache/facts/example
+mise exec -- repoe --help
+mise exec -- repoe --version poe2 -o RePoE/data/poe2
 ```
 
-The default native profile covers eight DAT tables and PSG. Opt-in `core-skills-a0`, `gems-constraints-a1` and `items-actors-bc` profiles expand the exported facts; their contracts specify the inputs, schema and limits. For other domains, use the matching [contract](#data-contracts) rather than treating a partial profile as a complete game snapshot.
-
-Client decoding uses a separately selected, fingerprinted environment. Keep receipt-bound environments unchanged; test toolchain upgrades in a separate environment. [`schema/`](schema/README.md) documents the fixed schema and candidate workflow.
+Individual native exporters (`facts:candidate`, `facts:validate`, `tables:candidate`, `descriptions:candidate`, `facts:player`) and schema checks (`schema:check`, `schema:candidate`) remain available in `mise.toml`. [`schema/`](schema/README.md) documents the fixed dat-schema update workflow.
 
 ## Repository layout
 
@@ -96,19 +82,17 @@ Client decoding uses a separately selected, fingerprinted environment. Keep rece
 RePoE/parser/                 Upstream PoE1 and PoE2 exporters (the repoe CLI is RePoE/run_parser.py)
 RePoE/poe/                    Upstream PyPoE file-format extensions
 RePoE/schema/, RePoE/model/   Upstream legacy JSON schemas and their generated models
-RePoE/client/                 Patch observation, acquisition, drafts, resource lookup, source envelopes
+RePoE/client/                 Patch observation, acquisition, drafts, resource lookup, capture, export receipts
 RePoE/native/                 Native facts, tables, descriptions, inheritance, crafting and player exporters
-RePoE/release/                Game-package build, publish and input packaging, and the release jobs
+RePoE/release/                Single-archive facts extraction, publication and China-text packaging
 RePoE/trade_snapshot.py       Offline trade-text snapshot reader for stat_translations
 RePoE/docs/                   Formats and contracts, grouped like the code (index: RePoE/docs/README.md)
-release/                      One pinned declaration per game package (release/<patch>[-<n>]/)
 schema/                       Pinned dat-schema and provenance
 sources/                      Raw-material source ledger and retained source metadata
-tools/pobr-data-adapter/      Rust adapter, its policies/ and per-domain docs/
-tests/                        Offline Python regressions: client/, native/, release/, parser/
+tests/                        Offline Python regressions: client/, native/, release/, parser/, test_docs.py
 scripts/                      Maintenance scripts (PyPoE pin reproduction)
-.github/workflows/            verify.yml and release-build.yml
-.cache/                       Local candidates, exports and release builds; ignored by Git
+.github/workflows/            verify.yml and publish-facts.yml
+.cache/                       Local candidates, CDN range cache and staged releases; ignored by Git
 RePoE/data/                   Default legacy export directory; ignored by Git
 ```
 
@@ -118,16 +102,14 @@ Which paths are upstream, where new code goes and which files must keep their by
 
 | Topic | Documentation |
 | --- | --- |
+| Facts release pipeline | [Facts extraction and publication](RePoE/docs/release/facts-pipeline.md) and [RELEASING.md](RELEASING.md) |
 | Client acquisition and patch observation | [Sources](RePoE/docs/client/client-sources.md), [version](RePoE/docs/client/client-version.md), [drafts](RePoE/docs/client/client-source-draft.md), [lookup](RePoE/docs/client/client-index.md), [verification](RePoE/docs/client/source-rebinding.md), [capture](RePoE/docs/client/client-capture.md) |
 | Native skills and gems | [Base facts](RePoE/docs/native/native_facts.md), [core skills](RePoE/docs/native/native_core_skills.md), [gem constraints](RePoE/docs/native/native_gems.md) |
-| Items and actors | [Item/actor facts](RePoE/docs/native/native_items_actors.md), [item inheritance](RePoE/docs/native/native_item_inheritance.md), [player context](RePoE/docs/native/native_player_context.md) |
-| Descriptions and languages | [CSD branches](RePoE/docs/native/native_descriptions.md), [supplemental/localized tables](RePoE/docs/native/native_tables.md), [description relationships](RePoE/docs/native/description_relations.md), [English gem descriptions](RePoE/docs/release/pobr_gem_descriptions.md) |
-| Crafting and trees | [Crafting facts](RePoE/docs/native/native_crafting_facts.md), [PoBR crafting catalog](RePoE/docs/release/pobr_crafting_catalog.md), [historical tree selectors](RePoE/docs/release/pobr_historical_trees.md) |
-| PoBR runtime conversion | [Adapter modes](tools/pobr-data-adapter/README.md) and [domain policies](tools/pobr-data-adapter/policies/README.md) |
-| PoBR runtime domains | [Ordinary-facts domains](tools/pobr-data-adapter/docs/ordinary-facts.md), one `docs/ordinary-<domain>.md` each |
+| Items, actors and crafting | [Item/actor facts](RePoE/docs/native/native_items_actors.md), [item inheritance](RePoE/docs/native/native_item_inheritance.md), [player context](RePoE/docs/native/native_player_context.md), [crafting facts](RePoE/docs/native/native_crafting_facts.md) |
+| Descriptions and languages | [CSD branches](RePoE/docs/native/native_descriptions.md), [supplemental/localized tables](RePoE/docs/native/native_tables.md), [description relationships](RePoE/docs/native/description_relations.md) |
 | Legacy JSON formats | [Stats](RePoE/docs/stats.md), [mods](RePoE/docs/mods.md), [items](RePoE/docs/base_items.md), [gems](RePoE/docs/gems.md), [augments](RePoE/docs/augments.md), and [other domain files](RePoE/docs/README.md#legacy-json-formats-repoeparser) |
 
-Apart from [README.zh-CN.md](README.zh-CN.md) and the [gem-quality policy notes](tools/pobr-data-adapter/policies/gem-quality/README.md), the documentation is in English.
+Apart from [README.zh-CN.md](README.zh-CN.md), the documentation is in English.
 
 ## Upstream and credits
 

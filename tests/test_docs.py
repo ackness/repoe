@@ -20,11 +20,7 @@ SKIP_DIRS = frozenset(
         "__pycache__",
     }
 )
-DOC_INDEXES = (
-    ("RePoE/docs", "RePoE/docs/README.md", ()),
-    ("tools/pobr-data-adapter/docs", "tools/pobr-data-adapter/docs/ordinary-facts.md", ()),
-    ("tools/pobr-data-adapter/policies", "tools/pobr-data-adapter/policies/README.md", ()),
-)
+DOC_INDEXES = (("RePoE/docs", "RePoE/docs/README.md", ()),)
 EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "data:")
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")

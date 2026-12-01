@@ -1,6 +1,7 @@
-"""PoBR game package release: build, publish and input packages, the Python jobs the build runs and their pins.
+"""Release packaging and publication for PoE2 native facts and China display text.
 
-Modules here read only pinned bytes: packages (Git blobs at handoff/* commits or GitHub Release assets), the
-declarations under release/<patch>[-<n>]/ and, for buff_source_reconciliation, pinned community Git sources.
-See RELEASING.md.
+``facts:extract`` and ``facts:publish`` produce the single neutral archive
+``repoe-facts-<patch>.zip`` + ``SHA256SUMS`` under GitHub Release tag
+``facts/<patch>-<n>``. ``china-text:publish`` publishes asynchronous China-realm
+derived text under ``china-text/<patch>-<n>``. See RELEASING.md.
 """

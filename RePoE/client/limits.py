@@ -26,6 +26,14 @@ MAX_TRANSFER_DECODED_BYTES = 256 * MIB
 MAX_TARGET_TABLE_JSON_BYTES = 128 * MIB
 MAX_PARENT_FACTS_BYTES = 1024 * MIB
 
+# Limits for the multi-export facts archive and its metadata.
+MAX_FACTS_ZIP_BYTES = 256 * MIB
+MAX_FACTS_MEMBER_BYTES = 256 * MIB
+MAX_FACTS_EXPANDED_BYTES = 1024 * MIB
+MAX_FACTS_METADATA_BYTES = 4 * MIB
+MAX_FACTS_TABLES_BYTES = 64 * MIB
+MAX_TREE_REFERENCE_BYTES = 32 * MIB
+
 
 def utilisation(resource_sizes, *, network_reserved=None):
     """Percentages for existing command summaries; leave receipts unchanged."""

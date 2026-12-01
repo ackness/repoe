@@ -74,7 +74,7 @@ For source-only work, a partial clone can defer blobs until needed:
 git clone --filter=blob:none https://github.com/ackness/repoe.git
 ```
 
-An offline `release:build` (without `--fetch`) may need pinned artifact
-objects that a partial clone has not downloaded.
+An offline checkout inspecting historical `handoff/*` tags may need pinned
+artifact objects that a partial clone has not downloaded.
 Clone size and GitHub's reported storage can differ: server-side retention of
 pull-request refs and unreachable objects is managed by GitHub.
