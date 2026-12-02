@@ -50,6 +50,10 @@ run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:extract
 description = "Stage and publish repoe-facts-<patch>.zip + SHA256SUMS as facts/<patch>-<n> (--patch latest|X.Y.Z, --from-extract, --dry-run, --yes, --new-sequence)"
 run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:publish"
 
+[tasks."facts:dispatch"]
+description = "Verify a published facts/<patch>-<n> Release and dispatch repoe-facts-published to ackness/poe2-zh-cn-stats (--result FILE | --tag TAG, --dry-run)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:dispatch"
+
 [tasks."china-text:publish"]
 description = "Stage and publish verified derived China-realm text as china-text/<patch>-<n> (--patch X.Y.Z, --dir DIR, --dry-run, --yes)"
 run = "uv run --locked --offline python -I -B RePoE/release/cli.py china-text:publish"

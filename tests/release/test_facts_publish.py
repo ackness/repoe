@@ -466,6 +466,43 @@ class MainTest(GitRepoCase, TreeReferenceCase):
         self.assertIn("--draft=false", runner.calls[-1])
         self.assertNotIn("gh release create", runner.commands())
 
+    def test_result_out_writes_only_on_formal_yes_and_idempotent_rerun(self):
+        dry_result = Path(self.temporary.name) / "dry-result.json"
+        code, output, _ = self.main("--patch", PATCH, "--dry-run", "--result-out", str(dry_result))
+        self.assertEqual(code, 0, output)
+        self.assertFalse(dry_result.exists())
+
+        pub_result = Path(self.temporary.name) / "pub-result.json"
+        code, output, _ = self.main("--patch", PATCH, "--yes", "--result-out", str(pub_result))
+        self.assertEqual(code, 0, output)
+        doc = decode(pub_result.read_bytes())
+        self.assertEqual(doc["schema"], facts_publish.PUBLISH_RESULT_SCHEMA)
+        self.assertIs(doc["published"], True)
+        self.assertEqual(doc["tag"], "facts/0.5.5.8-1")
+        self.assertEqual(doc["patch"], PATCH)
+        self.assertEqual(doc["outcome"], "published")
+        self.assertEqual(doc["asset"], "repoe-facts-0.5.5.8.zip")
+
+        # Existing --result-out is refused instead of silently overwritten.
+        code, output, _ = self.main("--patch", PATCH, "--yes", "--result-out", str(pub_result))
+        self.assertEqual(code, 1)
+        self.assertIn("--result-out already exists", output)
+
+        # Idempotent already-published rerun writes outcome="already-published".
+        rerun_result = Path(self.temporary.name) / "rerun-result.json"
+        gh = {
+            "view": (0, b"", b'{"tagName":"facts/0.5.5.8-1","isDraft":false}'),
+            "download": self.download_matching_assets(),
+        }
+        code, output, _ = self.main(
+            "--patch", PATCH, "--yes", "--result-out", str(rerun_result), runner=Runner(self.repo, gh)
+        )
+        self.assertEqual(code, 0, output)
+        rerun_doc = decode(rerun_result.read_bytes())
+        self.assertIs(rerun_doc["published"], True)
+        self.assertEqual(rerun_doc["outcome"], "already-published")
+        self.assertEqual(rerun_doc["package"], doc["package"])
+
 
 if __name__ == "__main__":
     unittest.main()

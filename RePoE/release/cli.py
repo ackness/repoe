@@ -10,6 +10,11 @@ if __name__ == "__main__":
         sys.exit("Run release commands through mise (Python -I).")
     # A shared editable venv can point to another worktree. Only trust this script's checkout.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    modules = {"facts:extract": "facts_extract", "facts:publish": "facts_publish", "china-text:publish": "china_text"}
+    modules = {
+        "facts:extract": "facts_extract",
+        "facts:publish": "facts_publish",
+        "facts:dispatch": "dispatch",
+        "china-text:publish": "china_text",
+    }
     command, *args = sys.argv[1:]
     import_module(f"RePoE.release.{modules[command]}").main(args)

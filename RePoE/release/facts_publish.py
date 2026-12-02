@@ -43,9 +43,11 @@ from RePoE.release.pins import (
     runtime_encoded,
     safe_path,
     valid_patch,
+    write_new,
 )
 
 TAG_PREFIX = "facts/"
+PUBLISH_RESULT_SCHEMA = "repoe-facts-publish-result/v1"
 # A published inputs/<patch>-<n> Release tag: pinned upstream bytes, a trusted capture.
 INPUTS_TAG = re.compile(r"inputs/[0-9]+(?:\.[0-9]+)+-[1-9][0-9]*")
 
@@ -183,6 +185,27 @@ def stage_facts(directory, out, tag):
             yield staged
 
 
+def write_publish_result(path, *, tag, patch, commit, staged, outcome):
+    """Write a machine-readable handoff result after a verified formal publication."""
+    result_path = safe_path(path)
+    require(not result_path.exists(), f"--result-out already exists: {result_path}")
+    asset = staged["packages"]["facts"]["asset"]
+    payload = {
+        "schema": PUBLISH_RESULT_SCHEMA,
+        "published": True,
+        "repository": publish.REPOSITORY,
+        "tag": tag,
+        "patch": patch,
+        "commit": commit,
+        "outcome": outcome,
+        "asset": asset,
+        "package": dict(staged["assets"][asset]),
+        "sums_sha256": staged["assets"]["SHA256SUMS"]["sha256"],
+    }
+    write_new(result_path, runtime_encoded(payload))
+    return payload
+
+
 def untrusted_source(from_extract, from_stage, from_inputs):
     """Why this capture source can only preview, or None for a trusted capture."""
     if from_extract is not None:
@@ -235,11 +258,16 @@ def main(argv=None, runner=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="stage and print the plan only (the default)")
     mode.add_argument("--yes", action="store_true", help="tag, push and create the GitHub Release")
+    parser.add_argument("--result-out", type=Path, help="write a fresh handoff result after a successful --yes")
     parser.add_argument("--repo", type=Path, default=ROOT, help=argparse.SUPPRESS)
     parser.add_argument("--stage", type=Path, default=publish.STAGE, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     run = runner or publish.default_runner(args.repo)
     try:
+        result_out = None
+        if args.result_out is not None:
+            result_out = safe_path(args.result_out)
+            require(not result_out.exists(), f"--result-out already exists: {result_out}")
         preview_dir = args.from_extract or args.from_stage
         untrusted = untrusted_source(args.from_extract, args.from_stage, args.from_inputs)
         if args.yes and untrusted is not None:
@@ -309,11 +337,19 @@ def main(argv=None, runner=None):
     if steps is None and problems:
         parser.exit(1, "facts:publish: refusing to publish:\n" + publish.bullets(problems))
     if steps is None:
+        if args.yes and (refused := publish.unpublishable(staged["receipts"])):
+            parser.exit(1, "facts:publish: refusing to publish:\n" + publish.bullets(refused))
         for warning in warnings:
             print(f"warning: {warning}")
         print(f"already published: {tag} names HEAD and its Release assets equal the staged ones")
+        if args.yes and result_out is not None:
+            write_publish_result(
+                result_out, tag=tag, patch=patch, commit=commit, staged=staged, outcome="already-published"
+            )
         return
     publish.carry_out(parser, run, staged, tag, commit, steps, action, problems, warnings, args.yes)
+    if args.yes and result_out is not None:
+        write_publish_result(result_out, tag=tag, patch=patch, commit=commit, staged=staged, outcome="published")
 
 
 if __name__ == "__main__":

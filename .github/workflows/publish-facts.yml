@@ -55,6 +55,7 @@ jobs:
           FROM_INPUTS: ${{ inputs.from_inputs }}
           NEW_SEQUENCE: ${{ inputs.new_sequence }}
           DRY_RUN: ${{ inputs.dry_run }}
+          RESULT_FILE: .cache/release/publish/result-${{ github.run_id }}-${{ github.run_attempt }}.json
         run: |
           [[ "$PATCH" == latest || "$PATCH" =~ ^[0-9]+(\.[0-9]+)+$ ]] || exit 2
           args=(--patch "$PATCH")
@@ -68,9 +69,16 @@ jobs:
           if [[ "$DRY_RUN" == true ]]; then
             args+=(--dry-run)
           else
-            args+=(--yes)
+            args+=(--yes --result-out "$RESULT_FILE")
           fi
           mise run facts:publish -- "${args[@]}"
+      - name: Dispatch locale release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCALE_DISPATCH_TOKEN: ${{ secrets.LOCALE_DISPATCH_TOKEN }}
+          RESULT_FILE: .cache/release/publish/result-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: mise run facts:dispatch -- --result "$RESULT_FILE"
       - name: Write workflow summary
         if: always()
         run: |

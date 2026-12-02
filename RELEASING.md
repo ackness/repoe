@@ -20,6 +20,14 @@ Trigger `.github/workflows/publish-facts.yml` (`Publish PoE2 facts`) on `master`
   without tagging or publishing.
 - `new_sequence`: leave `false` normally; set `true` only if GGG silently
   changed CDN bytes under the same patch number on the same `master` commit.
+- Downstream dispatch: after a formal (non-`dry_run`) publish succeeds, the
+  workflow runs `mise run facts:dispatch` to re-verify the published Release
+  and `SHA256SUMS` on GitHub, ensure no newer `facts/<patch>-<k>` exists, and
+  send `repository_dispatch` (`repoe-facts-published`) to
+  `ackness/poe2-zh-cn-stats` using the optional repository secret
+  `LOCALE_DISPATCH_TOKEN` (minimum scope: `ackness/poe2-zh-cn-stats`
+  `contents: write`). When the secret is unset, dispatch is skipped cleanly
+  without failing the published Release.
 
 ### Option B: Local CLI on a clean `master` checkout
 
