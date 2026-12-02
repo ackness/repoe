@@ -1,52 +1,42 @@
-"""Publish a release:build game package as the GitHub Release ``game/<patch>-<n>``.
+"""Shared Git/GitHub Release publication primitives for RePoE release channels.
 
-The release is tagged on the ackness/repoe master commit that produced the
-package. Its assets are ``pobr-game-<patch>.zip`` (the release:build zip, byte
-for byte), ``receipt.json`` and ``SHA256SUMS``; the release body is generated
-from the receipt. ``<n>`` starts at 1 per patch and is one above the highest
-``game/<patch>-<n>`` tag on the remote; a ``release/<patch>-<n>`` declaration
-must get exactly that ``<n>``.
-
-Without ``--yes`` nothing is tagged, pushed or released: the command builds (or,
-with ``--reuse``, verifies the existing build of HEAD), stages the assets under
-``.cache/release/publish/`` and prints exactly what ``--yes`` would run. In a
-dry run, preflight problems (dirty tree, HEAD not on origin/master) and network
-failures are reported instead of stopping the staging; with ``--yes`` they
-refuse, and a staged receipt that says rehearsal or dirty is never published.
-See RELEASING.md.
+Channels (``facts/<patch>-<n>``, ``china-text/<patch>-<n>``)
+share the same publication invariants:
+- Without ``--yes``, nothing is tagged, pushed or released (staging and plan only).
+- ``--yes`` requires a clean tree on ``origin/master``, an authenticated ``gh`` CLI
+  and publishable (non-rehearsal, non-dirty) export receipts.
+- Existing tags are never moved or deleted; interrupted publishes resume from the
+  next unfinished step (push, create, or publish a verified draft).
+- Different patches may be published from the same ``master`` commit with zero PRs;
+  re-publishing a changed package for the same patch from the same commit requires
+  explicit ``--new-sequence``.
 """
 
-import argparse
 import json
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import shlex
-import shutil
+import tempfile
 import subprocess
 import sys
-import zipfile
 
 from RePoE.client import export_receipt
-from RePoE.release.pins import decode, pin, require
-from RePoE.release import build
+from RePoE.release.pins import CACHE, display, file_pin, regular, require, safe_path
 
 REPOSITORY = export_receipt.REPOSITORY
 REMOTE = "origin"
 BRANCH = "master"
-STAGE = build.CACHE / "publish"
+STAGE = CACHE / "publish"
 MARKER = ".release-publish"
-TAG_PREFIX = "game/"
+TAG_PREFIX = "facts/"
 
 
-def log(message):
-    print(f"release:publish: {message}", file=sys.stderr, flush=True)
+def log(message, prog="publish"):
+    print(f"{prog}: {message}", file=sys.stderr, flush=True)
 
 
 # --- pure parts (no network, no Git) -------------------------------------------------------------
-
-
-def asset_name(patch):
-    return f"pobr-game-{patch}.zip"
 
 
 def tag_name(patch, sequence, prefix=TAG_PREFIX):
@@ -84,100 +74,6 @@ def next_sequence(tags, patch, prefix=TAG_PREFIX):
     return max(sequences(tags, patch, prefix), default=0) + 1
 
 
-def stage(build_dir, out):
-    """Stage the release assets of a release:build output directory under ``out/assets``.
-
-    The zip and receipt are verified against the build's ``package.json`` and
-    copied under their asset names; ``SHA256SUMS`` pins both. Returns what was
-    staged; no network or Git access.
-    """
-    build_dir, out = Path(build_dir), Path(out)
-    package = decode((build_dir / "package.json").read_bytes())
-    receipt_raw = (build_dir / "receipt.json").read_bytes()
-    receipt = decode(receipt_raw)
-    require(package.get("schema") == build.PACKAGE, f"{build_dir}: not a release:build output")
-    require(
-        pin(receipt_raw) == {k: package["receipt"][k] for k in ("bytes", "sha256")},
-        "receipt.json differs from its pin in package.json",
-    )
-    require(receipt.get("schema") == build.RECEIPT, f"{build_dir}/receipt.json: unexpected schema")
-    require(package["target"] == receipt["target"], "package.json and receipt.json name different targets")
-    require("contract" in receipt["producer"], "receipt.json does not record the PoBR contract; rebuild it")
-    zip_path = build_dir / package["package"]["path"]
-    zip_pin = build.file_pin(zip_path)
-    require(zip_pin == {k: package["package"][k] for k in ("bytes", "sha256")}, f"{zip_path} differs from package.json")
-    # The receipt describes this zip (a stale --reuse output or a hand-copied zip does not match).
-    described = receipt.get("package")
-    require(
-        isinstance(described, dict) and {k: described.get(k) for k in ("bytes", "sha256")} == zip_pin,
-        "receipt.json does not pin this zip; rebuild it",
-    )
-    with zipfile.ZipFile(zip_path) as archive:
-        require(archive.testzip() is None, f"{zip_path}: corrupt member")
-    patch = receipt["target"]["game_patch"]
-    if out.exists():
-        require((out / MARKER).is_file(), f"Refusing to replace a non-publish directory: {out}")
-        shutil.rmtree(out)
-    assets = out / "assets"
-    assets.mkdir(parents=True)
-    (out / MARKER).write_text("generated by RePoE.release.publish\n")
-    shutil.copyfile(zip_path, assets / asset_name(patch))
-    (assets / "receipt.json").write_bytes(receipt_raw)
-    pins = {asset_name(patch): zip_pin, "receipt.json": pin(receipt_raw)}
-    for name, expected in pins.items():
-        require(build.file_pin(assets / name) == expected, f"Staged {name} changed while copying")
-    (assets / "SHA256SUMS").write_text(sha256sums({name: value["sha256"] for name, value in pins.items()}))
-    pins["SHA256SUMS"] = build.file_pin(assets / "SHA256SUMS")
-    return {
-        "directory": out,
-        "assets": dict(sorted(pins.items())),
-        "receipt": receipt,
-        "receipts": {"receipt.json": receipt},
-        "package": package,
-    }
-
-
-def release_body(staged, tag, sequence):
-    """The generated GitHub Release body: what this package is and how to pin it."""
-    receipt, package = staged["receipt"], staged["package"]
-    target, producer, contract = receipt["target"], receipt["producer"], receipt["producer"]["contract"]
-    patch = target["game_patch"]
-    zip_name = asset_name(patch)
-    zip_pin = staged["assets"][zip_name]
-    counts = receipt["provenance"]
-    provenance = ", ".join(f"{counts[group]} {group}" for group in build.PROVENANCE if group in counts)
-    classes = ", ".join(f"{kind} {count}" for kind, count in sorted(receipt["summary"].items()))
-    identical = "yes" if package["package"]["identical_to_reference"] else "no"
-    expect = ""
-    if "expect" in package["package"]:
-        expect = (
-            f"- Equal to the declaration's `expect` pin: {'yes' if package['package']['matches_expect'] else 'no'}\n"
-        )
-    return (
-        f"PoBR game package for {target['game']} {patch} ({target['realm']}), sequence {sequence}.\n"
-        "\n"
-        f"- Producer: `{producer['repository']}@{producer['commit']}` (the commit `{tag}` names)\n"
-        f"- Data contract: `pobr_data::CONTRACT_VERSION` {contract['version']}, built against "
-        f"`{contract['repository']}` `{contract['tag']}` (`{contract['commit']}`)\n"
-        f"- `{zip_name}`: {zip_pin['bytes']} bytes, SHA-256 `{zip_pin['sha256']}`\n"
-        f"- Members: {provenance}; root manifest: {package['manifest']['class']}\n"
-        f"- Classes: {classes}\n"
-        f"- Identical to the reference package `{receipt['reference']['package']}`: {identical}\n"
-        f"{expect}"
-        "\n"
-        f"Pin it in PoBR with `mise run data:bump {REPOSITORY} {tag}`. `receipt.json` records every input pin; "
-        "`SHA256SUMS` pins the other assets.\n"
-        "\n"
-        "Generated by `mise run release:publish`.\n"
-    )
-
-
-def tag_message(staged, tag):
-    patch = staged["receipt"]["target"]["game_patch"]
-    sums = sha256sums({name: value["sha256"] for name, value in staged["assets"].items() if name != "SHA256SUMS"})
-    return f"PoBR game package {patch} ({tag})\n\n{sums}"
-
-
 def commands(staged, tag, commit, remote=REMOTE, repository=REPOSITORY):
     """The commands ``--yes`` runs, in order."""
     directory = staged["directory"]
@@ -190,12 +86,45 @@ def commands(staged, tag, commit, remote=REMOTE, repository=REPOSITORY):
     ]
 
 
+@contextmanager
+def replace_stage(out, pending, previous):
+    """Only replace a matching generated stage; keep it recoverable until validation finishes."""
+    out = safe_path(out)
+    if out.exists():
+        expected = {p.name for p in pending.iterdir()}
+        allowed_assets = {p.name for p in (pending / "assets").iterdir()}
+        require(
+            out.is_dir()
+            and {p.name for p in out.iterdir()} == expected
+            and all(regular(out / name) for name in expected - {"assets"})
+            and (out / MARKER).read_bytes() == (pending / MARKER).read_bytes()
+            and safe_path(out / "assets").is_dir()
+            and {p.name for p in (out / "assets").iterdir()} == allowed_assets
+            and all(regular(out / "assets" / name) for name in allowed_assets),
+            f"Refusing to replace a non-publish directory: {out}",
+        )
+        out.rename(previous)
+    try:
+        pending.rename(out)
+        yield
+    except BaseException:
+        if not pending.exists() and out.exists():
+            out.rename(pending)
+        if previous.exists():
+            previous.rename(out)
+        raise
+
+
+def bullets(items):
+    return "".join(f"  - {item}\n" for item in items)
+
+
 # --- Git preflight -------------------------------------------------------------------------------
 
 
 def git(repo, *args, online=False):
-    """Run Git; offline calls must not lazily fetch (as in release:build)."""
-    return build.git(repo, *args, check=False, online=online)
+    """Run Git; offline calls must not lazily fetch."""
+    return export_receipt.git(repo, *args, check=False, online=online)
 
 
 def off_branch(repo, commit, remote=REMOTE, branch=BRANCH):
@@ -203,7 +132,7 @@ def off_branch(repo, commit, remote=REMOTE, branch=BRANCH):
     return git(repo, "merge-base", "--is-ancestor", commit, f"refs/remotes/{remote}/{branch}").returncode
 
 
-def preflight(repo, remote=REMOTE, branch=BRANCH, fetch=True):
+def preflight(repo, remote=REMOTE, branch=BRANCH, fetch=True, *, preview=False):
     """Check HEAD is publishable: a clean tree on a commit of ``<remote>/<branch>``.
 
     Returns ``(commit, problems, warnings)``. With ``fetch``, the branch is
@@ -216,7 +145,11 @@ def preflight(repo, remote=REMOTE, branch=BRANCH, fetch=True):
     commit = head.stdout.decode().strip()
     paths = sorted(export_receipt.changed_paths(repo))
     if paths:
-        problems.append(f"the working tree is not clean ({len(paths)} paths, e.g. {paths[0]})")
+        message = f"the working tree is not clean ({len(paths)} paths, e.g. {paths[0]})"
+        if preview:
+            warnings.append(f"formal publication blocked: {message}")
+        else:
+            problems.append(message)
     tracking = f"refs/remotes/{remote}/{branch}"
     if fetch:
         fetched = git(repo, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}", online=True)
@@ -241,35 +174,47 @@ def list_remote_tags(repo, remote=REMOTE, prefix=TAG_PREFIX):
     return remote_tags(result.stdout.decode())
 
 
-def plan(repo, patch, commit, tags, prefix=TAG_PREFIX):
-    """Decide what publishing HEAD means, before anything is built or staged.
+def plan(repo, patch, commit, tags, prefix=TAG_PREFIX, *, allow_new_sequence=False):
+    """Decide what publishing HEAD means, before anything is staged.
 
     Returns ``{"action", "sequence", "problems"}``. ``action`` is ``new`` (tag
     ``<prefix><patch>-<n>`` with the next ``n``), ``resume-push`` (an unpushed
     local tag already names HEAD), ``remote-tag`` (the remote already has a
     tag on HEAD: create its Release if missing, else check it) or None when
-    the remote's tags are unknown. HEAD never gets a second sequence number.
+    the remote's tags are unknown.
+
+    By default, HEAD reuses its latest remote tag for ``patch`` so reruns are
+    idempotent; pass ``allow_new_sequence=True`` to allocate the next sequence
+    on the same commit when upstream bytes changed under the same patch number.
     """
     if tags is None:
         problem = f"the remote's {prefix}{patch}-* tags could not be listed, so <n> is unknown"
         return {"action": None, "sequence": None, "problems": [problem]}
     remote = sequences(tags, patch, prefix)
-    at_head = sorted(n for n, tag in remote.items() if tags[tag] == commit)
-    if at_head:
-        problems = [f"HEAD carries several tags: {[remote[n] for n in at_head]}"] if len(at_head) > 1 else []
-        return {"action": "remote-tag", "sequence": at_head[-1], "problems": problems}
     listed = git(repo, "tag", "--points-at", commit, "--list", f"{prefix}{patch}-*").stdout.decode().split()
     local = sorted(sequences(listed, patch, prefix))
-    if local:
-        names = [tag_name(patch, n, prefix) for n in local]
-        problems = [f"HEAD carries several local tags: {names}"] if len(local) > 1 else []
-        problems += [f"{tag_name(patch, n, prefix)} names another commit on the remote" for n in local if n in remote]
-        return {"action": "resume-push", "sequence": local[-1], "problems": problems}
+    local_conflicts = [
+        f"{tag_name(patch, n, prefix)} names another commit on the remote"
+        for n in local
+        if n in remote and tags[remote[n]] != commit
+    ]
+    local_unpushed = [n for n in local if n not in remote]
+    if local_unpushed:
+        names = [tag_name(patch, n, prefix) for n in local_unpushed]
+        problems = list(local_conflicts)
+        if len(local_unpushed) > 1:
+            problems.append(f"HEAD carries several unpushed local tags: {names}")
+        return {"action": "resume-push", "sequence": local_unpushed[-1], "problems": problems}
+    at_head = sorted(n for n, tag in remote.items() if tags[tag] == commit)
+    if at_head and not allow_new_sequence:
+        return {"action": "remote-tag", "sequence": at_head[-1], "problems": local_conflicts}
     sequence = next_sequence(tags, patch, prefix)
-    problems = []
+    problems = list(local_conflicts)
     tag = tag_name(patch, sequence, prefix)
     if git(repo, "rev-parse", "--quiet", "--verify", f"refs/tags/{tag}").returncode == 0:
-        problems.append(f"a local tag {tag} exists that the remote does not have; delete it")
+        problems.append(
+            f"a local tag {tag} exists that the remote does not have; verify the conflicting tag before publishing"
+        )
     return {"action": "new", "sequence": sequence, "problems": problems}
 
 
@@ -309,11 +254,10 @@ def release_state(run, tag, repository=REPOSITORY):
 
 def published_assets(run, tag, directory, repository=REPOSITORY):
     """Download a Release's assets into ``directory``; ``{name: pin}``."""
-    shutil.rmtree(directory, ignore_errors=True)
-    directory.mkdir(parents=True)
-    result = run(["gh", "release", "download", tag, "--repo", repository, "--dir", str(directory)], capture=True)
-    require(result.returncode == 0, f"gh release download {tag} failed: {result.stderr.decode().strip()}")
-    return {path.name: build.file_pin(path) for path in sorted(directory.iterdir())}
+    with tempfile.TemporaryDirectory(prefix=".release-assets-", dir=Path(directory).parent) as fresh:
+        result = run(["gh", "release", "download", tag, "--repo", repository, "--dir", fresh], capture=True)
+        require(result.returncode == 0, f"gh release download {tag} failed: {result.stderr.decode().strip()}")
+        return {path.name: file_pin(regular(path)) for path in sorted(Path(fresh).iterdir())}
 
 
 def release_steps(run, staged, tag, commit, action, repository=REPOSITORY):
@@ -344,13 +288,13 @@ def release_steps(run, staged, tag, commit, action, repository=REPOSITORY):
     require(
         published == expected,
         f"{tag} is already released with other assets: {sorted(published)} differ from the staged "
-        f"{sorted(expected)} (or their SHA-256)",
+        f"{sorted(expected)} (or their SHA-256); pass --new-sequence if upstream bytes changed",
     )
     return None, "published"
 
 
 def unpublishable(receipts, *, forward_only=False):
-    """Central staged-receipt refusal; forward diagnostics also apply to local plans."""
+    """Central staged-receipt refusal."""
     refusal = export_receipt.forward_refusal if forward_only else export_receipt.refusal
     return [f"{name} {reason}" for name, receipt in receipts.items() if (reason := refusal(receipt))]
 
@@ -359,7 +303,7 @@ def carry_out(parser, run, staged, tag, commit, steps, action, problems, warning
     """Print the staged assets and the plan; with ``yes`` and no problems, run the steps."""
     problems = [*problems, *unpublishable(staged["receipts"], forward_only=True)]
     directory = staged["directory"]
-    print(f"staged: {build.display(directory)}")
+    print(f"staged: {display(directory)}")
     for name, value in staged["assets"].items():
         print(f"  {name}  {value['bytes']} bytes  sha256 {value['sha256']}")
     sums = (directory / "assets/SHA256SUMS").read_text().splitlines()
@@ -370,7 +314,7 @@ def carry_out(parser, run, staged, tag, commit, steps, action, problems, warning
         "draft": " (draft Release has every asset; publishing it)",
     }
     print(f"tag: {tag} -> {commit}{resumed.get(action, '')}")
-    print(f"release body: {build.display(directory / 'release-notes.md')}")
+    print(f"release body: {display(directory / 'release-notes.md')}")
     print("commands:\n" + "".join(f"  {shlex.join(step)}\n" for step in steps))
     for warning in warnings:
         print(f"warning: {warning}")
@@ -378,13 +322,13 @@ def carry_out(parser, run, staged, tag, commit, steps, action, problems, warning
         print("publish refused:\n" + bullets(problems))
         raise SystemExit(1)
     if not yes:
-        print("dry run: nothing was tagged, pushed or released; rerun with --yes to publish")
+        print("dry run: nothing was tagged, pushed or released")
         return
     # The one refusal every publishing command passes: it reads the staged receipts, so no option overrides it.
     if refused := unpublishable(staged["receipts"]):
         parser.exit(1, f"{parser.prog}: refusing to publish:\n" + bullets(refused))
     for index, step in enumerate(steps):
-        log(shlex.join(step))
+        log(shlex.join(step), prog=parser.prog)
         try:
             failed = run(step).returncode != 0
         except OSError as error:
@@ -398,115 +342,3 @@ def carry_out(parser, run, staged, tag, commit, steps, action, problems, warning
                 "rerun to resume (it keeps the tag), or run by hand:\n" + remaining,
             )
     print(f"published https://github.com/{repository}/releases/tag/{tag}")
-
-
-def sequence_problem(config, target, sequence, prefix=TAG_PREFIX):
-    """``release/<patch>-<n>`` is the package ``<prefix><patch>-<n>`` and ``release/<patch>`` is ``-1``; no other."""
-    declared = build.declared_sequence(config, target)
-    if declared is None or sequence is None or declared == sequence:
-        return None
-    patch = target["game_patch"]
-    return (
-        f"{build.display(config)} declares {tag_name(patch, declared, prefix)}, but HEAD would be published as "
-        f"{tag_name(patch, sequence, prefix)}"
-    )
-
-
-# --- command -------------------------------------------------------------------------------------
-
-
-def load_target(config):
-    return build.load_config(config)[1]["target"]
-
-
-def built(args, config, cache=build.CACHE):
-    """The release:build output for HEAD: rebuilt, or with ``--reuse`` the existing one if it matches HEAD."""
-    config, lock, *_, config_pins = build.load_config(config)
-    out = Path(cache) / build.output_name(config, lock["target"])
-    if args.reuse:
-        receipt = decode((out / "receipt.json").read_bytes())
-        current = build.producer_identity(args.repo, Path(args.adapter).absolute(), config, config_pins)
-        require(receipt["producer"] == current, f"{out} was not built from this checkout; rerun without --reuse")
-        log(f"reusing {build.display(out)}")
-        return out
-    log("running release:build")
-    out, receipt, outcome = build.build(config, out, args.adapter, cache, args.fetch, repo=args.repo)
-    print(build.report(receipt, outcome), file=sys.stderr)
-    return out
-
-
-def bullets(items):
-    return "".join(f"  - {item}\n" for item in items)
-
-
-def main(argv=None, runner=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", type=Path, help="release declaration release/<patch>[-<n>] (default: the highest)")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="stage and print the plan only (the default)")
-    mode.add_argument("--yes", action="store_true", help="tag, push and create the GitHub Release")
-    parser.add_argument("--reuse", action="store_true", help="reuse the existing release:build output of HEAD")
-    parser.add_argument("--fetch", action="store_true", help="release:build --fetch: fetch missing pinned commits")
-    parser.add_argument(
-        "--allow-different",
-        action="store_true",
-        help="publish a package that differs from the reference package although the lock declares no expect pin",
-    )
-    parser.add_argument("--adapter", type=Path, default=build.ADAPTER, help=argparse.SUPPRESS)
-    parser.add_argument("--repo", type=Path, default=build.ROOT, help=argparse.SUPPRESS)
-    args = parser.parse_args(argv)
-    run = runner or default_runner(args.repo)
-    parser.prog = "release:publish"
-    try:
-        # Before the build: the checkout, the remote's tags and (to publish) gh.
-        commit, problems, warnings = preflight(args.repo)
-        config = Path(args.config or build.default_config(args.repo / "release"))
-        target = load_target(config)
-        patch = target["game_patch"]
-        decision = plan(args.repo, patch, commit, list_remote_tags(args.repo))
-        problems += decision["problems"]
-        if problem := sequence_problem(config, target, decision["sequence"]):
-            problems.append(problem)
-        if args.yes and (problem := gh_problem(run)):
-            problems.append(problem)
-        if args.yes and (problems or warnings):
-            parser.exit(1, "release:publish: refusing to publish:\n" + bullets(problems + warnings))
-        # The build and what it says about HEAD.
-        staged = stage(built(args, config), STAGE / build.output_name(config, target))
-        forward_problems = unpublishable(staged["receipts"], forward_only=True)
-        receipt, package = staged["receipt"], staged["package"]
-        if receipt["producer"]["commit"] != commit or receipt["producer"]["dirty"]:
-            problems.append("the package was not built from a clean HEAD")
-        if receipt["producer"]["contract"].get("tag") is None:
-            # Reported, not raised: a dry run still stages the assets (a rehearsal can serve them).
-            problems.append(
-                "the adapter was built against a local PoBR checkout; pin tools/pobr-data-adapter to a "
-                "contract/<n>.<m> tag"
-            )
-        if "expect" in package["package"]:
-            # The reviewed declaration pins the bytes; --allow-different is not needed (or enough).
-            if not package["package"]["matches_expect"]:
-                problems.append("the package differs from the declaration's expect pin")
-        elif not package["package"]["identical_to_reference"] and not args.allow_different:
-            problems.append("the package differs from the reference package (pass --allow-different if intended)")
-        sequence = decision["sequence"]
-        tag = tag_name(patch, sequence if sequence is not None else "<n>")
-        directory = staged["directory"]
-        (directory / "release-notes.md").write_text(release_body(staged, tag, sequence or "<n>"))
-        (directory / "tag-message.txt").write_text(tag_message(staged, tag))
-        if forward_problems:
-            steps, action = commands(staged, tag, commit), decision["action"]
-        else:
-            steps, action = release_steps(run, staged, tag, commit, decision["action"])
-    except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile) as error:
-        parser.exit(1, f"release:publish: {error}\n")
-    if steps is None:
-        if refused := unpublishable(staged["receipts"]):
-            parser.exit(1, f"{parser.prog}: refusing to publish:\n" + bullets(refused))
-        print(f"already published: {tag} names HEAD and its Release assets equal the staged ones")
-        return
-    carry_out(parser, run, staged, tag, commit, steps, action, problems, warnings, args.yes)
-
-
-if __name__ == "__main__":
-    main()

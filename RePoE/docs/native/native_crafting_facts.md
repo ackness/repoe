@@ -116,9 +116,9 @@ again before publication. No timestamps or absolute input paths affect bytes.
 The manifest carries the constant `producer_receipt`; the exporter writes
 `<out>.export-receipt.json` beside the directory as its last step under the
 general [export receipt rule](native_facts.md#export-receipt), including
-`--rehearsal`. `release:inputs --package crafting=<out>` keeps the ZIP's existing
-inventory and carries the complete sibling receipt as `export_receipt` in the
-crafting lock entry ([packaging](../../../RELEASING.md#2-publish-the-inputs)).
+`--rehearsal`. When packaged into `repoe-facts-<patch>.zip`, crafting sits under `crafting/`
+with its sibling `crafting.export-receipt.json`
+([facts pipeline](../release/facts-pipeline.md)).
 
 Candidates must use a new directory beneath this checkout's `.cache`. Input
 symlinks, output replacement, output within the input package and unsafe output
@@ -129,8 +129,8 @@ receipt it is not a completed candidate, and it cannot be overwritten by a retry
 ## Consumer and historical boundary
 
 This export carries no currency prefixes, essence/alloy labels, aggregation or
-Mod/OutcomeMods choice. Those consumer policies live in the separate
-[PoBR catalog projection](../release/pobr_crafting_catalog.md); PoBR keeps text rendering and
+Mod/OutcomeMods choice. Those consumer policies live downstream in PoBR's
+`pobr-pack` compiler; PoBR keeps text rendering and
 numerical interpretation. This export does not certify official crafting eligibility, success probabilities,
 craft coexistence or runtime adoption. A self-consistent manifest does not
 accept a source or update global locks or CURRENT.

@@ -1,13 +1,17 @@
-"""Byte pins, strict JSON and safe-path helpers shared by the release build and exporters."""
+"""Byte pins, deterministic ZIP archives, strict JSON and safe-path helpers for releases."""
 
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / ".cache" / "release"
 HEX = re.compile(r"[0-9a-f]{64}")
+PATCH = re.compile(r"[0-9]+(?:\.[0-9]+)+")
 
 
 def require(condition, message):
@@ -15,12 +19,26 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def sha256(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def valid_patch(value):
+    require(isinstance(value, str) and PATCH.fullmatch(value) is not None, f"Invalid patch {value!r}")
+    return value
+
+
+def display(path):
+    path = Path(path)
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+
+
 def encoded(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
 def runtime_encoded(value):
-    """PoBR runtime JSON layout: insertion order, two-space indent, UTF-8, final newline."""
+    """Indented UTF-8 JSON layout: insertion order, two-space indent, final newline."""
     return (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
 
 
@@ -40,6 +58,37 @@ def decode(raw):
 
 def pin(raw):
     return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def file_pin(path):
+    with open(path, "rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        size = os.fstat(stream.fileno()).st_size
+    return {"bytes": size, "sha256": digest}
+
+
+def write_new(path, raw):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as stream:
+        stream.write(raw)
+
+
+def write_zip(path, members):
+    """Deterministic ZIP convention: fixed timestamp, permissions, sorted member order.
+
+    Each member value is raw ``bytes`` or a ``Path`` read one file at a time.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+        for member in sorted(members):
+            relative(member)
+            info = zipfile.ZipInfo(member, (1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            raw = members[member].read_bytes() if isinstance(members[member], Path) else members[member]
+            archive.writestr(info, raw, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
 def validate_pin(expected):
@@ -90,6 +139,15 @@ def relative(name):
 def safe_path(path):
     path = Path(path).absolute()
     require(".." not in path.parts and all(not p.is_symlink() for p in (path, *path.parents)), "Symlink/unsafe path")
+    if os.name == "nt":
+        # Windows bind-mount junctions and other reparse points are not
+        # symlinks; reject them here or the non-following boundary is void.
+        for part in (path, *path.parents):
+            try:
+                attributes = os.lstat(part).st_file_attributes
+            except FileNotFoundError:
+                continue
+            require(not attributes & 0x400, f"Reparse point in path: {part}")  # FILE_ATTRIBUTE_REPARSE_POINT
     return path
 
 

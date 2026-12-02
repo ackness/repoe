@@ -13,7 +13,7 @@ Formats and contracts, grouped like the code. Release procedure:
 | [client-source-draft.md](client/client-source-draft.md) | `client:draft`: an unreviewed first acquisition |
 | [client-index.md](client/client-index.md) | `client:locate`: resource lookup in a fixed index |
 | [client-capture.md](client/client-capture.md) | `client:capture`: verifying an owner-run local China client capture and extracting explicit paths |
-| [source-rebinding.md](client/source-rebinding.md) | `source:rebind` (historical): the 0.5.5.5 source-lock correction and the portable facts envelope the existing declarations' `facts` name; new exports use `facts.root` |
+| [source-rebinding.md](client/source-rebinding.md) | `source:rebind` (historical): the 0.5.5.5 source-lock correction and portable facts envelope |
 
 ## Native facts: `RePoE/native/` → [native/](native/)
 
@@ -32,26 +32,11 @@ Formats and contracts, grouped like the code. Release procedure:
 | [decoded_locale_tables.md](native/decoded_locale_tables.md) | Decoded language observations (`repoe-localized-tables/v2`) |
 | [description_relations.md](native/description_relations.md) | Observed description-relation tables |
 
-## Game-package release: `RePoE/release/` → [release/](release/)
+## Facts release pipeline: `RePoE/release/` → [release/](release/)
 
 | Document | Covers |
 | --- | --- |
-| [patch-preparation.md](release/patch-preparation.md) | `release:prepare-patch`: pinned local acquisition, exports and staging; stops before input publication |
-| [policy-rebinding.md](release/policy-rebinding.md) | `policy:rebind`: new policy identities and domain references from staged inputs |
-| [declaration-derivation.md](release/declaration-derivation.md) | `release:declare`: `inputs.lock.json` and `frozen-inputs.json` from the predecessor declaration and staged inputs |
-| [forward-build.md](release/forward-build.md) | Forward build mode (`adapter_mode: "forward"`), issue aggregation, `release:policy-draft` and D40 publication refusal |
-| [content-diff.md](release/content-diff.md) | Cross-patch byte classes and the bounded informational content/reference report |
-| [pobr_crafting_catalog.md](release/pobr_crafting_catalog.md) | The `crafting-catalog` job |
-| [pobr_historical_trees.md](release/pobr_historical_trees.md) | The `historical-trees` job |
-| [pobr_gem_descriptions.md](release/pobr_gem_descriptions.md) | The `gem-descriptions` job (English gem descriptions) |
-| [pobr_item_class_names.md](release/pobr_item_class_names.md) | The opt-in `item-class-names` job (English item class names) |
-| [buff_source_reconciliation.md](release/buff_source_reconciliation.md) | The retained buff-source reconciliation in `sources/` |
-| [game-0.5.5.8.md](release/game-0.5.5.8.md) | The 0.5.5.8 game declaration inputs, source review and rebuild record |
-
-The adapter jobs are documented with the adapter:
-[README](../../tools/pobr-data-adapter/README.md), one
-[`docs/ordinary-<domain>.md`](../../tools/pobr-data-adapter/docs/) per domain
-and the [policies](../../tools/pobr-data-adapter/policies/README.md).
+| [facts-pipeline.md](release/facts-pipeline.md) | `facts:extract`, `facts:publish`, `china-text:publish`, archive layout, dynamic closures and `publish-facts.yml` |
 
 ## Legacy JSON formats: `RePoE/parser/`
 

@@ -90,7 +90,6 @@ class CheckoutIdentityTest(GitRepoCase):
             "RePoE/client/new-request.json",
             "release/9.9/inputs.lock.json",
             "tools/pobr-data-adapter/policies/p.json",
-            "RePoE/release/build.py",
         ):
             self.write(name)
         self.assertEqual(export_receipt.checkout_identity(self.repo), identity(head))
@@ -100,6 +99,7 @@ class CheckoutIdentityTest(GitRepoCase):
             "RePoE/client/source_io.py",
             "RePoE/native/facts.py",
             "RePoE/native/with space.py",
+            "RePoE/release/facts_extract.py",
             "mise.toml",
             "pyproject.toml",
             "schema/poe2.json",

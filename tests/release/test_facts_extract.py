@@ -1,0 +1,99 @@
+"""Regression tests for dynamic resource selection and extraction output replacement."""
+
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+import zipfile
+
+from RePoE.release import facts_extract as extract
+from RePoE.release.pins import decode, sha256
+from tests.release.test_facts_archive import PATCH, TARGET, TREE, TREE_BYTES, neutral_members
+
+
+class ExtractionTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(extract, "CACHE", self.root))
+        self.stage = self.root / "stage"
+        self.stage.mkdir()
+        tree = neutral_members()
+        for member, raw in tree.items():
+            path = self.stage / member
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        self.enterContext(
+            mock.patch.object(extract.facts_archive, "_tree_reference", return_value=(TREE, sha256(TREE_BYTES)))
+        )
+        self.out = self.root / "out"
+
+    def finalize(self):
+        return extract._finalize_output(
+            self.stage, TARGET, self.out, backend={"kind": "from-inputs"}, details={"rehearsal": True}
+        )
+
+    def output_bytes(self):
+        return {member.name: member.read_bytes() for member in self.out.iterdir()}
+
+    def test_rehearsal_preserves_the_original_subreceipt(self):
+        receipt = (self.stage / "facts.export-receipt.json").read_bytes()
+        summary = self.finalize()
+        self.assertTrue(summary["rehearsal"])
+        self.assertFalse(summary["export_receipts_rehearsed"])
+        with zipfile.ZipFile(self.out / summary["package"]["asset"]) as package:
+            self.assertEqual(package.read("facts.export-receipt.json"), receipt)
+        self.assertTrue(decode((self.out / "facts-summary.json").read_bytes())["rehearsal"])
+
+    def test_failed_package_or_replacement_preserves_every_previous_output(self):
+        self.finalize()
+        before = self.output_bytes()
+        self.assertEqual(len(before), 4)
+        with mock.patch.object(extract.inputs, "package", side_effect=ValueError("incomplete")):
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                self.finalize()
+        self.assertEqual(self.output_bytes(), before)
+        rename = Path.rename
+
+        def fail_pending(path, target):
+            if path.name == "pending":
+                raise OSError("replacement failed")
+            return rename(path, target)
+
+        with mock.patch.object(Path, "rename", fail_pending), self.assertRaisesRegex(OSError, "replacement failed"):
+            self.finalize()
+        self.assertEqual(self.output_bytes(), before)
+        self.finalize()
+        self.assertEqual(self.output_bytes(), before)
+
+    def test_invalid_destination_fails_before_client_reads(self):
+        self.out.mkdir()
+        with mock.patch.object(extract, "CdnFetcher") as fetch, self.assertRaisesRegex(ValueError, "non-extract"):
+            extract.extract(patch=PATCH, out=self.out)
+        fetch.assert_not_called()
+
+    def test_skip_replay_requires_rehearsal_before_acquisition(self):
+        with mock.patch.object(extract, "CdnFetcher") as fetch, self.assertRaisesRegex(ValueError, "rehearsal"):
+            extract.extract(patch=PATCH, skip_validate=True, out=self.out)
+        fetch.assert_not_called()
+
+    def test_dynamic_includes_fetch_shared_children_once(self):
+        tree, item, shared = (f"Data/StatDescriptions/{name}.csd" for name in ("tree", "item", "shared"))
+        raw = {key: (f'include "{shared}"\n'.encode("utf-16"), {}) for key in (tree, item)}
+        fetch = mock.Mock(return_value={shared: ('"leaf"\n'.encode("utf-16"), {})})
+        with (
+            mock.patch.object(extract, "TREE_CSD_ROOTS", (tree,)),
+            mock.patch.object(extract, "ITEM_CSD_ROOTS", (item,)),
+        ):
+            self.assertEqual(
+                extract._discover_csd_closures(fetch, raw), (sorted([tree, shared]), sorted([item, shared]))
+            )
+        fetch.assert_called_once_with([shared])
+
+    def test_item_roots_follow_extends_until_nothing(self):
+        child, parent = (f"Metadata/Items/{name}.it" for name in ("Ring", "Item"))
+        files = {child: 'extends "Metadata/Items/Item"\n', parent: 'extends "nothing"\n'}
+        raw = {"Data/Balance/BaseItemTypes.datc64": (b"table", {})}
+        fetch = mock.Mock(side_effect=lambda paths: {p: (files[p].encode("utf-16"), {}) for p in paths})
+        with mock.patch.object(extract, "_decode_base_item_inherits", return_value=[child]):
+            self.assertEqual(extract._discover_item_inheritance_closure(fetch, raw), ([child], sorted(files)))
+        self.assertEqual(fetch.call_args_list, [mock.call([child]), mock.call([parent])])

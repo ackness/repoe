@@ -151,6 +151,9 @@ class RangeCache:
         self.used = {}
         self.checked_bytes = 0
 
+    def range_directory(self, url):
+        return self.root / "ranges" / sha256(url.encode())
+
     def body(self, record):
         raw = read_file(self.root / "blobs" / (record["sha256"] + ".bin"), MAX_RANGE)
         if len(raw) != record["length"] or sha256(raw) != record["sha256"]:
@@ -162,7 +165,7 @@ class RangeCache:
             raise ValueError("URL is not selected by the source lock")
         if url in self.loaded:
             return self.loaded[url]
-        directory = safe_path(self.root / "ranges" / sha256(url.encode()))
+        directory = safe_path(self.range_directory(url))
         records = []
         if directory.exists():
             paths = []
@@ -259,7 +262,7 @@ class RangeCache:
                 raise ValueError("Tampered cache blob")
         else:
             write_new(blob, raw)
-        write_new(self.root / "ranges" / sha256(url.encode()) / f"{start}-{start + len(raw) - 1}.json", encoded(record))
+        write_new(self.range_directory(url) / f"{start}-{start + len(raw) - 1}.json", encoded(record))
         records.append(record)
         self.checked_bytes += len(raw)
         return record

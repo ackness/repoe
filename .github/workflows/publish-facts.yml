@@ -1,0 +1,88 @@
+name: Publish PoE2 facts
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: "PoE2 patch number (e.g. 0.5.5.10) or 'latest' to query GGG's patch endpoint"
+        required: true
+        default: "latest"
+        type: string
+      from_inputs:
+        description: "Optional historical inputs/<patch>-<n> tag to reassemble instead of querying the CDN"
+        required: false
+        default: ""
+        type: string
+      new_sequence:
+        description: "Allocate next sequence (-2, -3, ...) even if HEAD already has a tag for this patch"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Stage and verify without tagging, pushing or creating a GitHub Release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-facts-master
+  cancel-in-progress: false
+
+jobs:
+  publish-facts:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: '2026.11.12'
+      - name: Install locked dependencies
+        run: mise run setup
+      - name: Configure Git tagger identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Extract and publish facts release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATCH: ${{ inputs.patch }}
+          FROM_INPUTS: ${{ inputs.from_inputs }}
+          NEW_SEQUENCE: ${{ inputs.new_sequence }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RESULT_FILE: .cache/release/publish/result-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: |
+          [[ "$PATCH" == latest || "$PATCH" =~ ^[0-9]+(\.[0-9]+)+$ ]] || exit 2
+          args=(--patch "$PATCH")
+          if [[ -n "$FROM_INPUTS" ]]; then
+            [[ "$FROM_INPUTS" =~ ^inputs/([0-9]+(\.[0-9]+)+)-[1-9][0-9]*$ && "${BASH_REMATCH[1]}" == "$PATCH" ]] || exit 2
+            args+=(--from-inputs "$FROM_INPUTS")
+          fi
+          if [[ "$NEW_SEQUENCE" == true ]]; then
+            args+=(--new-sequence)
+          fi
+          if [[ "$DRY_RUN" == true ]]; then
+            args+=(--dry-run)
+          else
+            args+=(--yes --result-out "$RESULT_FILE")
+          fi
+          mise run facts:publish -- "${args[@]}"
+      - name: Dispatch locale release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCALE_DISPATCH_TOKEN: ${{ secrets.LOCALE_DISPATCH_TOKEN }}
+          RESULT_FILE: .cache/release/publish/result-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: mise run facts:dispatch -- --result "$RESULT_FILE"
+      - name: Write workflow summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          for notes in .cache/release/publish/facts-poe2-international-*/release-notes.md; do
+            cat "$notes" >> "$GITHUB_STEP_SUMMARY"
+          done

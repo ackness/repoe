@@ -17,15 +17,6 @@ checksum = "sha256:7e58607647b5b4832092a339ff1c55eeeccee128221232509b8fc8d279570
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.15.2+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz"
 provenance = "github-attestations"
 
-[[tools.rust]]
-version = "1.99.1"
-backend = "core:rust"
-specifiers = ["1.99.1"]
-
-[tools.rust.options]
-components = "clippy,rustfmt"
-profile = "minimal"
-
 [[tools.uv]]
 version = "0.13.9"
 backend = "aqua:astral-sh/uv"

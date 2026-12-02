@@ -22,8 +22,9 @@ The next international text collection uses
 [`intl-text.lock.json`](intl-text.lock.json). Both default and Traditional Chinese
 sources include `ActiveSkills`, `GemEffects`, `ItemClasses` and `MonsterVarieties`.
 The lock preserves unreviewed 0.5.5.8 rehearsal observations, including their
-evidence pins; it adds no ledger acceptance. Collect fresh locations and raw pins
-for another patch ([release procedure](../RELEASING.md#1-export-the-inputs)).
+evidence pins; it adds no ledger acceptance. New patches collect fresh
+locations and raw pins directly through `facts:extract`
+([release procedure](../RELEASING.md#a-new-game-patch)).
 The published 0.5.5.5 text locks and `sources.lock.json` keep their original bytes.
 
 ## Relocation provenance
@@ -47,11 +48,8 @@ resolve against the entry keys preserved here.
 Historical artifact pins inside entries still name `ackness/pobr` revisions and
 `handoff/ordinary-0.5.5.5/*` paths; they are retained as the original
 provenance, not re-pinned. Two later entries (`actor-ot`,
-`description-relations`) already pin `ackness/repoe` `handoff/*` artifacts. The
-`sources.official-passive-tree.corrections` record keeps its original PoBR
-path; the byte-identical policy now lives at
-`tools/pobr-data-adapter/policies/tree-corrections/bd87e6512c92b868542eddfb1ba4ea8b6dc2da36.json`
-(SHA-256 `f031327c…` unchanged).
+`description-relations`) already pin `ackness/repoe` `handoff/*` artifacts. The `sources.official-passive-tree.corrections` record keeps its original PoBR
+path (SHA-256 `f031327c…` unchanged); domain policies live in `ackness/pobr`.
 
 ## Bounded decisions recorded
 

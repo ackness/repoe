@@ -1,9 +1,5 @@
 min_version = "2026.11.12"
 
-# Rust is pinned once, in rust-toolchain.toml, for tools/pobr-data-adapter.
-[settings]
-idiomatic_version_file_enable_tools = ["rust"]
-
 [tools]
 # Refresh explicitly with `mise lock --bump`; replay uses the committed lock.
 python = "latest"
@@ -46,24 +42,21 @@ description = "Validate the lock, fixed schema, code and offline regression test
 depends = ["schema:check", "lint", "test"]
 run = ["uv lock --check --offline", "uv run --locked --offline repoe --help"]
 
-[tasks."adapter:check"]
-description = "Format, lint and test tools/pobr-data-adapter with the pinned toolchain and Cargo.lock; production code may depend on pobr-data only"
-dir = "tools/pobr-data-adapter"
-run = [
-  "cargo fmt --check",
-  "cargo clippy --locked --all-targets -- -D warnings",
-  "cargo test --locked",
-  "python3 -B tests/check_engine_deps.py",
-]
+[tasks."facts:extract"]
+description = "Extract a PoE2 patch into a single neutral repoe-facts-<patch>.zip + SHA256SUMS (--patch latest|X.Y.Z, --cdn|--client-ggpk|--from-inputs)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:extract"
 
-[tasks."adapter:keystones"]
-description = "Rebuild the published current game package's keystone rules from its passive tree and compare bytes (default: current in release/ci.json)"
-run = "python3 -B tools/pobr-data-adapter/tests/check_package_keystones.py"
+[tasks."facts:publish"]
+description = "Stage and publish repoe-facts-<patch>.zip + SHA256SUMS as facts/<patch>-<n> (--patch latest|X.Y.Z, --from-extract, --dry-run, --yes, --new-sequence)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:publish"
 
-[tasks.adapter]
-description = "Run pobr-data-adapter (--ordinary-facts, --tree, --emit-special-derived); see tools/pobr-data-adapter"
-dir = "{{cwd}}"
-run = "cargo run --locked --quiet --manifest-path {{config_root}}/tools/pobr-data-adapter/Cargo.toml --"
+[tasks."facts:dispatch"]
+description = "Verify a published facts/<patch>-<n> Release and dispatch repoe-facts-published to ackness/poe2-zh-cn-stats (--result FILE | --tag TAG, --dry-run)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:dispatch"
+
+[tasks."china-text:publish"]
+description = "Stage and publish verified derived China-realm text as china-text/<patch>-<n> (--patch X.Y.Z, --dir DIR, --dry-run, --yes)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py china-text:publish"
 
 [tasks."facts:candidate"]
 description = "Export native facts; explicit source-lock/source/raw/out and optional core-skills-a0, gems-constraints-a1 or items-actors-bc profile"
@@ -80,38 +73,6 @@ run = "uv run --locked --offline python -B -m RePoE.native.descriptions"
 [tasks."tables:candidate"]
 description = "Export explicitly pinned supplemental DAT tables through the existing native reader"
 run = "uv run --locked --offline python -B -m RePoE.native.tables"
-
-[tasks."release:ci-configs"]
-description = "List current and non-retired declarations for full-package CI rebuilds; fails on invalid release/ci.json"
-run = "python -B -m RePoE.release.ci_declarations"
-
-[tasks."release:build"]
-description = "Rebuild the game part from pinned inputs (Git blobs or Release assets) and classify every member against the reference package (--config release/<patch>[-<n>], default: highest; --fetch, --check)"
-run = "cargo build --locked --release --quiet --manifest-path tools/pobr-data-adapter/Cargo.toml && python -B -m RePoE.release.build"
-
-[tasks."release:publish"]
-description = "Stage a release:build package as the game/<patch>-<n> GitHub Release assets and print the plan; --yes tags, pushes and creates the Release (--config release/<patch>[-<n>], --dry-run, --reuse)"
-run = "cargo build --locked --release --quiet --manifest-path tools/pobr-data-adapter/Cargo.toml && python -B -m RePoE.release.publish"
-
-[tasks."release:inputs"]
-description = "Package a patch's extracted inputs (--patch, --package NAME=DIR) as deterministic zips for the inputs/<patch>-<n> GitHub Release and print their inputs.lock.json entries; --yes tags, pushes and creates the Release"
-run = "python -B -m RePoE.release.inputs"
-
-[tasks."release:policy-draft"]
-description = "Draft unreviewed passive-tree policy entries from a forward build receipt's coverage; refuses existing outputs"
-run = "python -B -m RePoE.release.policy_draft"
-
-[tasks."policy:rebind"]
-description = "Create new policies and domains.json from an old declaration and a release:inputs stage; refuses existing outputs"
-run = "python -B -m RePoE.release.policy_rebinding"
-
-[tasks."release:declare"]
-description = "Create inputs.lock.json and frozen-inputs.json from an old declaration and a release:inputs stage; requires new domains.json and refuses existing outputs"
-run = "python -B -m RePoE.release.declarations"
-
-[tasks."release:prepare-patch"]
-description = "Prepare pinned client exports and input packages locally; stops before publication and policy review"
-run = "uv run --locked --offline python -I -B -c \"import runpy, sys; sys.path.insert(0, '{{config_root}}'); runpy.run_module('RePoE.release.prepare_patch', run_name='__main__')\""
 
 [tasks."client:source"]
 description = "Acquire one fixed source or import archived ranges with explicit inputs"
