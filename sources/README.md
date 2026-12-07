@@ -34,8 +34,7 @@ at commit `860ded5059fc41e0983b3f1f85dae19b131e4d6b` (file SHA-256
 `4fc8aa497347e4202a7545697483329286d23f4a5bc3fc717eae079ada1ee2ae`; last content
 change in `0fb6f913cc3fac980f9d84e855b26103860d6b96`). The `sources` and
 `acquisition_acceptances` sections are copied verbatim; entry keys, pins and
-decision text are unchanged. PoBR's companion narrative remains
-`pipeline/imports/client-source-draft.md` in that repository.
+decision text are unchanged.
 
 Per the shared [data
 architecture](https://github.com/ackness/pobr/blob/master/docs/data-architecture.md),

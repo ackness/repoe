@@ -46,7 +46,7 @@ receipt and payload against regenerated trusted converter output, then supplies
 the resulting object to the actual relational reader. It never executes a supplied
 candidate's Python file. This mode requires explicit client and output arguments,
 strict validation and errors on missing runtime relations. Without the flag, the
-upstream reader path remains available. See the root README for an example.
+upstream reader path remains available.
 
 ## Why not overwrite PyPoE's default specification?
 

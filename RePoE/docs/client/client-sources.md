@@ -10,7 +10,7 @@ the fixed source used here.
 `RePoE/client/sources.py` acquires **every resource in one explicitly selected source**
 from `sources.lock.json`. It produces a new raw root with direct game-relative
 paths (`Data/Balance/*.datc64`, `Metadata/PassiveSkillGraph.psg`) suitable for
-`RePoE.native.facts --raw`. It does not run the fact exporter or Rust adapter.
+`RePoE.native.facts --raw`. It does not run any fact exporter.
 A selected source is a bounded input, not a claim of complete domain or
 foreign-key coverage. Production `data/`, `CURRENT`, schema and defaults are untouched.
 
@@ -224,7 +224,7 @@ from RePoE.client import index, source_draft, source_rebinding, sources
 # source_rebinding.create(...) / verify(...)
 ```
 
-All four entry points run from this checkout with `python -B -m RePoE.<module>`;
+All four entry points run from this checkout with `python -B -m RePoE.client.<module>`;
 `mise run client:source`, `client:draft`, `client:locate` and `source:rebind`
 (historical) are thin aliases and do not sync or install an environment. No source acceptance,
 semantic closure, translation choice or active-data adoption follows from SDK
