@@ -24,6 +24,14 @@ def _convert_stats(
     return r
 
 
+def _is_essence_only(mod: DatRecord) -> bool:
+    try:
+        raw = mod["IsUnscalable"]
+    except KeyError:
+        raw = mod["IsEssenceOnlyModifier"]
+    return bool(raw)
+
+
 def _convert_spawn_weights(spawn_weights: zip) -> List[Dict[str, Any]]:
     # 'SpawnWeight' is a virtual field that is a zipped tuple of
     # ('SpawnWeight_TagsKeys', 'SpawnWeight_Values')
@@ -96,7 +104,7 @@ class mods(Parser_Module):
                 "spawn_weights": _convert_spawn_weights(zip(mod["SpawnWeight_Tags"], mod["SpawnWeight_Values"])),
                 "generation_weights": _convert_generation_weights(mod["GenerationWeight"]),
                 "grants_effects": _convert_granted_effects(mod["GrantedEffectsPerLevel"]),
-                "is_essence_only": mod["IsEssenceOnlyModifier"] > 0,
+                "is_essence_only": _is_essence_only(mod),
                 "adds_tags": _convert_tags_keys(mod["Tags"]),
                 "implicit_tags": _convert_tags_keys(mod["ImplicitTags"]),
                 "gold_value": price["Value"] if price else None,
