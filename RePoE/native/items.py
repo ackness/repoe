@@ -158,7 +158,9 @@ def project(tables, resolve):
                     f"Mods[{index}].GenerationWeight",
                 ),
                 "has_hardmode_values_raw": value["HasHardmodeStatValues"],
-                "essence_only_raw": value["IsEssenceOnlyModifier"],
+                "essence_only_raw": value["IsUnscalable"]
+                if "IsUnscalable" in value
+                else value["IsEssenceOnlyModifier"],
                 "granted_effect_levels": facts.ordered("GrantedEffectsPerLevel", value["GrantedEffectsPerLevel"]),
                 "buff_template": facts.identity("BuffTemplates", value["BuffTemplate"]),
                 "buff_templates2": facts.ordered("BuffTemplates", value["BuffTemplate2"]),

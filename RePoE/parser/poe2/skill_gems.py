@@ -34,6 +34,15 @@ def get_non_4k_path(path: str):
     return "/".join(parts)
 
 
+def _convert_gem_type(raw: Any) -> str:
+    if hasattr(raw, "value"):
+        raw = raw.value
+    if isinstance(raw, int):
+        return ["active", "support", "spirit"][raw]
+    name = str(raw).lower()
+    return "spirit" if name == "meta" else name
+
+
 def convert_gem(skill_gem: DatRecord, gem_effect: DatRecord, support_gem: Optional[DatRecord]) -> Dict[str, Any]:
     obj = {}
 
@@ -41,7 +50,7 @@ def convert_gem(skill_gem: DatRecord, gem_effect: DatRecord, support_gem: Option
     if gem_tags:
         obj["tags"] = [tag["Id"] for tag in gem_tags]
 
-    obj["gem_type"] = ["active", "support", "spirit"][skill_gem["GemType"]]
+    obj["gem_type"] = _convert_gem_type(skill_gem["GemType"])
 
     obj["color"] = [None, "r", "g", "b", "w"][skill_gem["GemColour"]]
 

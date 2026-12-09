@@ -284,3 +284,16 @@ class NativeItemsActorsTests(NativeGemFixture):
             if path.is_file()
         }
         self.assertEqual(first, second)
+
+    def test_mods_projection_accepts_renamed_is_unscalable_column(self):
+        self.create()
+        tables = {path.stem: self.load(f"tables/{path.name}") for path in (self.out / "tables").glob("*.json")}
+        legacy_items, _, _ = native_items.project(tables, facts._resolve)
+        renamed = copy.deepcopy(tables)
+        for row in renamed["Mods"]["rows"]:
+            row["values"]["IsUnscalable"] = not row["values"].pop("IsEssenceOnlyModifier")
+        updated_items, _, _ = native_items.project(renamed, facts._resolve)
+        self.assertEqual(
+            updated_items["mods"][0]["essence_only_raw"],
+            not legacy_items["mods"][0]["essence_only_raw"],
+        )
