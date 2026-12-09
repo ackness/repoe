@@ -11,7 +11,7 @@ available with their existing formats and semantic payload contracts.
 
 This profile requires exactly 39 native DAT resources plus the Default PSG, at
 their existing game-relative paths under the caller's raw root. It uses the same
-fixed international `0.5.5.5`, decoder and schema checks as the earlier profiles;
+pinned dotted numeric patch, decoder and schema checks as the base profile;
 no filesystem discovery, download, legacy JSON helper or virtual view runs here.
 The extra tables are:
 

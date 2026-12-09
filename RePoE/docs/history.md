@@ -50,9 +50,9 @@ Old declarations, source locks, manifests and frozen decoder receipts preserve
 the producer IDs recorded when they were created. Those IDs are historical
 evidence, not current retrieval locations. To inspect the same producer source
 after this cut, resolve its original ID through the commit map; the source
-bytes and recorded file digests are identical. Current declarations
-(`release/<patch>[-<n>]/inputs.lock.json`) point directly at retrievable
-commits and Release assets.
+bytes and recorded file digests are identical. Active patch publications use
+`facts/<patch>-<n>` via `mise run facts:publish` with no committed per-patch
+declaration directory.
 
 ## Updating an existing checkout
 

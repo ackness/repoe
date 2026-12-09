@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import tomllib
 import unicodedata
 import unittest
 from urllib.parse import unquote
@@ -231,6 +232,52 @@ def check_doc_indexes(
     return errors
 
 
+MISE_RUN_RE = re.compile(r"\bmise\s+run\s+([a-zA-Z0-9_:-]+)")
+CROSS_REPO_LINE_RE = re.compile(r"(?:cd\s+[^\n]*&&|poe2-zh-cn-stats|pobr|data:bump|locale:)", re.IGNORECASE)
+
+
+def defined_mise_tasks(root: Path) -> set[str]:
+    mise_toml = root / "mise.toml"
+    if not mise_toml.is_file():
+        return set()
+    data = tomllib.loads(mise_toml.read_text(encoding="utf-8"))
+    return set(data.get("tasks", {}).keys())
+
+
+def check_mise_task_references(root: Path, skip_dirs: frozenset[str] = SKIP_DIRS) -> list[str]:
+    tasks = defined_mise_tasks(root)
+    if not tasks:
+        return []
+    errors: list[str] = []
+    for md_path in iter_markdown_files(root, skip_dirs=skip_dirs):
+        rel = md_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(md_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if CROSS_REPO_LINE_RE.search(line):
+                continue
+            for match in MISE_RUN_RE.finditer(line):
+                task = match.group(1)
+                if task.startswith("<") or task.endswith(":"):
+                    continue
+                if task not in tasks:
+                    errors.append(f"{rel}:{lineno}: unknown mise task `mise run {task}`")
+    return errors
+
+
+def check_readme_language_switchers(root: Path) -> list[str]:
+    en = root / "README.md"
+    zh = root / "README.zh-CN.md"
+    if not (en.is_file() and zh.is_file()):
+        return []
+    errors: list[str] = []
+    en_head = "\n".join(en.read_text(encoding="utf-8").splitlines()[:15])
+    zh_head = "\n".join(zh.read_text(encoding="utf-8").splitlines()[:15])
+    if "README.zh-CN.md" not in en_head:
+        errors.append("README.md: missing language switcher link to README.zh-CN.md near top")
+    if "README.md" not in zh_head:
+        errors.append("README.zh-CN.md: missing language switcher link to README.md near top")
+    return errors
+
+
 class DocsTests(unittest.TestCase):
     def make_repo(self, files: dict[str, str]) -> Path:
         temp = tempfile.TemporaryDirectory(prefix="repoe-docs-test-")
@@ -281,8 +328,26 @@ class DocsTests(unittest.TestCase):
         self.assertIn("missing target (RePoE/docs/img.png)", joined)
         self.assertIn("RePoE/docs/README.md: unindexed document guide.md", joined)
 
+    def test_detects_unknown_mise_tasks_and_missing_language_switchers(self):
+        root = self.make_repo(
+            {
+                "mise.toml": '[tasks.check]\nrun = "echo ok"\n',
+                "README.md": "# Title\n\nRun `mise run nope`.\n",
+                "README.zh-CN.md": "# 标题\n",
+            }
+        )
+        task_errors = check_mise_task_references(root)
+        self.assertTrue(any("mise run nope" in e for e in task_errors))
+        switcher_errors = check_readme_language_switchers(root)
+        self.assertEqual(len(switcher_errors), 2)
+
     def test_repository_markdown_links_anchors_and_indexes_are_valid(self):
-        errors = check_links(ROOT) + check_doc_indexes(ROOT)
+        errors = (
+            check_links(ROOT)
+            + check_doc_indexes(ROOT)
+            + check_mise_task_references(ROOT)
+            + check_readme_language_switchers(ROOT)
+        )
         self.assertEqual(errors, [], "\n".join(errors))
 
 

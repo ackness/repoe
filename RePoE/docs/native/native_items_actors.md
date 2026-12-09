@@ -11,8 +11,8 @@ their behavior and exact selected resource inventories.
 
 Exactly **77 DATs and the Default PSG** are required. The previous 39 DATs are
 extended by the 25 names in `RePoE.native.items.TABLES` and 13 names in
-`RePoE.native.actor_facts.TABLES`. Inputs remain the fixed PoE2 international 0.5.5.5
-candidate, native schema and full trusted decoder profile described in the base
+`RePoE.native.actor_facts.TABLES`. Inputs follow the pinned dotted numeric patch,
+native schema and full trusted decoder profile described in the base
 contract. No API, network, compatibility views or legacy specification loading
 is used by this exporter. Existing raw bytes are verified before decoding.
 
