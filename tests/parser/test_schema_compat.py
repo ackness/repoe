@@ -59,3 +59,12 @@ class SchemaCompatTests(unittest.TestCase):
         }
         converted = convert_gem(skill_gem, gem_effect, None)
         self.assertEqual(converted["gem_type"], "spirit")
+
+    def test_convert_gem_type_accepts_names_and_rejects_invalid_values(self):
+        self.assertEqual(_convert_gem_type("Active"), "active")
+        self.assertEqual(_convert_gem_type("Support"), "support")
+        self.assertEqual(_convert_gem_type("Meta"), "spirit")
+        self.assertEqual(_convert_gem_type("Spirit"), "spirit")
+        for bad in (-1, -2, 3, True, False, None, "unknown", ""):
+            with self.subTest(raw=bad), self.assertRaises(ValueError):
+                _convert_gem_type(bad)
