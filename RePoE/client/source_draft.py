@@ -81,7 +81,7 @@ def load_selection(path):
     if selection["realm"] != "international":
         raise ValueError("Only the explicit international PoE2 CDN realm is supported")
     patch = text(selection["game_patch"], "numeric patch", 64)
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", patch):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?", patch):
         raise ValueError("Selection needs an explicit numeric patch")
     base = f"https://{client.OFFICIAL_HOST}/{patch}/"
     if selection["base_url"] != base:

@@ -31,7 +31,7 @@ EVENT_TYPE = "repoe-facts-published"
 DEFAULT_TOKEN_ENV = "LOCALE_DISPATCH_TOKEN"
 MAX_METADATA_BYTES = 2 * 1024 * 1024
 
-FACTS_TAG_RE = re.compile(r"facts/([0-9]+(?:\.[0-9]+)+)-([1-9][0-9]*)")
+FACTS_TAG_RE = re.compile(r"facts/([0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?)-([1-9][0-9]*)")
 SUMS_LINE_RE = re.compile(r"^([0-9a-f]{64}) [ *]([A-Za-z0-9._-]+)$")
 
 
