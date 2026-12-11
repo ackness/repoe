@@ -12,16 +12,16 @@ import struct
 import zlib
 
 
-SCHEMA_REVISION = "6034b071846ef61b39046ebdb59e6d5717179509"
-SCHEMA_SHA256 = "50e098543345cf8323aeb294e2cfef1b6b44842faccf560ada935cebe22727df"
+SCHEMA_REVISION = "cd9f3ed980b70d7cab32573a6c07b1178e904437"
+SCHEMA_SHA256 = "1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260"
 COLUMN_PINS = {
     "Words": "f2fc1a18d3cff4b6010be454fb66dc473b90a3ddf30e9d3cd069bfb91fee2660",
     "Ascendancy": "ac06ba05b8e7fc3006c91310fc0a697d824fa8a74d209070e7760c9dbf09360a",
-    "BaseItemTypes": "8848dfab2450d414260046898250394bd2f032992dad5ddc40f89e7e1ec3c3ff",
-    "ActiveSkills": "c6391ce8fddc0da2dabd335ec9d99ae8181f365ae1f42cf4fda9b937bb1b72b2",
-    "Mods": "9dac3544252910eb9a709c4327e1e3c35293b269ff10db3ee6da406f265c46d8",
-    "Characters": "e26ddc7223f94599aee76bb1c8ac2299a4ea8e3096e132ae4ae3cec30513720e",
-    "PassiveSkills": "fff0864b870a60b2c457a83b732820bfd9d74f128efd5f153693950578f1995f",
+    "BaseItemTypes": "6642af4578e8a33f0edd983e474ab2b0b965e4e457c41cfa1c6f8ab3bde8f248",
+    "ActiveSkills": "fb21e13513615d79df0147ccc11de784094ebf0826fbe6288af74a362fc3adba",
+    "Mods": "df0e0bd4d235d182ab42f87954930590866c0ccb4ba9452be80b0a684f70fe1d",
+    "Characters": "8d31c09ccfdc2359c58531e733f7cd6db1c41286995005fe7c859a1c6b0bae03",
+    "PassiveSkills": "84476e8f1eb4adf42416a18b0f9b2509977e0bde05c7304935e1f010e016ecb4",
     "ItemClasses": "420a344248fac49590ae2182be08c3d0b04efdf9336d0312c3c3396b1f5f8f31",
     "AlternateQualityTypes": "53051c491eebe68824826c6f071b6386032bdd9b570196514b5c9cf3e910bfda",
 }
@@ -91,6 +91,8 @@ LAYOUTS = {
         ("Data0", "ref|list|byte"),
         ("Data1", "ref|list|byte"),
         ("Data2", "ref|list|byte"),
+        ("Unknown1", "int"),
+        ("Flag2", "bool"),
     ],
     "ActiveSkills": [
         ("Id", "ref|string"),
@@ -133,6 +135,10 @@ LAYOUTS = {
         ("WeaponRequirements", "ref|out"),
         ("Unknown0", "int"),
         ("Unknown1", "ref|string"),
+        ("Unknown2", "int"),
+        ("Flag7", "bool"),
+        ("Flag8", "bool"),
+        ("Unknown3", "int"),
     ],
     "Mods": [
         ("Id", "ref|string"),
@@ -213,7 +219,7 @@ LAYOUTS = {
         ("Unknown1", "int"),
         ("Keys0", "ref|list|ref|out"),
         ("RadiusJewelType", "int"),
-        ("IsEssenceOnlyModifier", "bool"),
+        ("IsUnscalable", "bool"),
         ("SpawnLevel_Override", "int"),
         ("SpawnWeight_Values", "ref|list|int"),
     ],
@@ -268,6 +274,8 @@ LAYOUTS = {
         ("MirageWarrior", "ref|out"),
         ("DoubleTwo", "ref|out"),
         ("DarkExile", "ref|out"),
+        ("DeadRinger", "ref|out"),
+        ("Reflection", "ref|out"),
         ("Attr", "ref|string"),
         ("AttrLowercase", "ref|string"),
         ("Script", "ref|string"),
@@ -304,7 +312,6 @@ LAYOUTS = {
         ("IsJewelSocket", "bool"),
         ("Ascendancy", "ref|out"),
         ("IsAscendancyStartingNode", "bool"),
-        ("ReminderStrings", "ref|list|ref|out"),
         ("SkillPointsGranted", "int"),
         ("IsMultipleChoice", "bool"),
         ("IsMultipleChoiceOption", "bool"),
@@ -356,6 +363,13 @@ LAYOUTS = {
         ("Unknown11", "int"),
         ("QuestFlag", "ref|out"),
         ("Requirement", "ref|out"),
+        ("Flag8", "bool"),
+        ("Flag9", "bool"),
+        ("Flag10", "bool"),
+        ("Key0", "ref|out"),
+        ("Flag11", "bool"),
+        ("Flag12", "bool"),
+        ("Unknown12", "ref|string"),
     ],
     "ItemClasses": [
         ("Id", "ref|string"),

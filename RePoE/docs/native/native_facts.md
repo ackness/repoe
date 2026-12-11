@@ -54,9 +54,9 @@ dotted numeric patch (for example `0.5.5.8`), which the facts carry forward as
 Each resource requires `bytes` (positive integer) and `sha256` (64 lowercase hex
 digits). Other lock acquisition metadata is not interpreted. `decoder.revision`
 must be PyPoE `66d1d7442c5718260e1a8efd24989d22987e91af`;
-`decoder.dat_schema_revision` must be `6034b071846ef61b39046ebdb59e6d5717179509`;
+`decoder.dat_schema_revision` must be `cd9f3ed980b70d7cab32573a6c07b1178e904437`;
 `decoder.schema_sha256` must be
-`50e098543345cf8323aeb294e2cfef1b6b44842faccf560ada935cebe22727df`.
+`1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260`.
 The installed noneditable dependency and prepared local schema must match these
 pins. No supplied Python specification is accepted or executed.
 

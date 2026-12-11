@@ -97,3 +97,13 @@ class ExtractionTest(unittest.TestCase):
         with mock.patch.object(extract, "_decode_base_item_inherits", return_value=[child]):
             self.assertEqual(extract._discover_item_inheritance_closure(fetch, raw), ([child], sorted(files)))
         self.assertEqual(fetch.call_args_list, [mock.call([child]), mock.call([parent])])
+
+    def test_official_tree_spec_selects_1_0_tree_for_1_0_patches(self):
+        self.assertEqual(
+            extract.official_tree_spec(patch="0.5.5.10")["filename"],
+            "official-tree-bd87e651.json",
+        )
+        self.assertEqual(
+            extract.official_tree_spec(patch="1.0.0.1")["filename"],
+            "official-tree-73854d1d.json",
+        )

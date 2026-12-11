@@ -45,8 +45,7 @@ class NativeSkillsFixture(fixture.NativeFactsFixture):
                         "InterpolationBases": [0],
                         "StatInterpolations": [4, 0],
                         "GrantedEffects": [0],
-                        "Flag0": True,
-                        "Unknown0": -23,
+                        "AdditionalFlags": [0],
                     },
                     {"StatSet": 0, "GemLevel": 1, "ActorLevel": 2.5},
                 ],
@@ -120,9 +119,8 @@ class NativeSkillsTests(NativeSkillsFixture):
         self.assertEqual(self.load("tables/ActiveSkills.json")["rows"][0]["values"]["Unknown1"], "uninterpreted")
         self.assertEqual(self.load("tables/GrantedEffectsPerLevel.json")["rows"][0]["values"]["Unknown5"], -11)
         raw_level = self.load("tables/GrantedEffectStatSetsPerLevel.json")["rows"][0]["values"]
-        self.assertEqual(raw_level["Unknown0"], -23)
         self.assertEqual(raw_level["GrantedEffects"], [0])
-        self.assertTrue(raw_level["Flag0"])
+        self.assertEqual(raw_level["AdditionalFlags"], [0])
 
     def test_label_zero_empty_text_and_null_remain_distinct(self):
         self.create()

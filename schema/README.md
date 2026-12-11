@@ -29,7 +29,7 @@ mise run schema:candidate -- --out .cache/schema/example
 ```
 
 The destination must be new and beneath this checkout's `.cache/`. Generation
-uses the fixed upstream converter **without legacy adaptation**: all 1,286 native
+uses the fixed upstream converter **without legacy adaptation**: all 1,312 native
 tables pass strict specification validation, with physical column counts checked
 and no compatibility virtual fields. It never reads or overwrites the installed
 legacy data specification, and performs no network fetch.

@@ -37,8 +37,8 @@ TABLES = (
 PSG = "Metadata/PassiveSkillGraph.psg"
 RESOURCES = tuple(f"Data/Balance/{name}.datc64" for name in TABLES) + (PSG,)
 PYPOE = "66d1d7442c5718260e1a8efd24989d22987e91af"
-SCHEMA = "6034b071846ef61b39046ebdb59e6d5717179509"
-SCHEMA_SHA = "50e098543345cf8323aeb294e2cfef1b6b44842faccf560ada935cebe22727df"
+SCHEMA = "cd9f3ed980b70d7cab32573a6c07b1178e904437"
+SCHEMA_SHA = "1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260"
 ROW_KEY = "Zero-based physical source row; ephemeral within these exact raw bytes, never a stable game ID."
 LIMITS = [
     "Partial candidate only; forbidden as a production snapshot or runtime-ready PoBR pack.",
