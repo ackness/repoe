@@ -15,15 +15,15 @@ native reader is used separately for local oracle validation and English targets
 
 ## Fixed schema and physical inventory
 
-Nine selected tables, 351 physical fields: Words7/64 bytes per row,
-Ascendancy19/165, BaseItemTypes34/360, ActiveSkills40/338, Mods81/693,
-Characters66/640, PassiveSkills70/487, ItemClasses28/150,
+Nine selected tables, 365 physical fields: Words7/64 bytes per row,
+Ascendancy19/165, BaseItemTypes36/365, ActiveSkills44/348, Mods81/693,
+Characters68/672, PassiveSkills76/500, ItemClasses28/150,
 AlternateQualityTypes6/66. Their layouts and original-column SHA-256 values are
 embedded in the memory decoder and regression checked against fixed schema
-`6034b071846ef61b39046ebdb59e6d5717179509`, bytes SHA
-`50e098543345cf8323aeb294e2cfef1b6b44842faccf560ada935cebe22727df`.
+`cd9f3ed980b70d7cab32573a6c07b1178e904437`, bytes SHA
+`1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260`.
 The corresponding native specification SHA is
-`c9417f03e2205ff649721c3dbf9620ee0c703bf905b3cf53469ce3eda86f1e25`.
+`fc0b10e22e2c4d8042bfb194dddbd0a7035d9d9e4876338a3ca0a810160dee7d`.
 
 Every row, ordinal, physical column, unknown value, ordered array and null is
 preserved. Parsing is explicit UTF-16LE, bounded and pin-before-parse. Foreign

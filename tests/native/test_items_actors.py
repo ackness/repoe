@@ -55,7 +55,7 @@ class NativeItemsActorsTests(NativeGemFixture):
                 "WeaponTypes": [{"BaseItemType": 0, "WeaponClass": 0, "Speed": 1100, "ReloadTime": 1250}],
                 "WeaponClasses": [{"ItemClass": 0, "Name": 0}],
                 "ItemSpirit": [{"BaseItemType": 0, "SpiritGranted": 30}],
-                "ItemInherentSkills": [{"BaseItemType": 0, "SkillsGranted": [1, 0, 1], "IsWeapon": True}],
+                "ItemInherentSkills": [{"BaseItemType": 0, "SkillsGranted": [1, 0, 1], "NoReservation": True}],
                 "Flasks": [
                     {"BaseItemType": 1, "UtilityBuff": [0], "LifePerUse": 0, "ManaPerUse": 5, "RecoveryTime": 0}
                 ],
@@ -288,12 +288,12 @@ class NativeItemsActorsTests(NativeGemFixture):
     def test_mods_projection_accepts_renamed_is_unscalable_column(self):
         self.create()
         tables = {path.stem: self.load(f"tables/{path.name}") for path in (self.out / "tables").glob("*.json")}
-        legacy_items, _, _ = native_items.project(tables, facts._resolve)
-        renamed = copy.deepcopy(tables)
-        for row in renamed["Mods"]["rows"]:
-            row["values"]["IsUnscalable"] = not row["values"].pop("IsEssenceOnlyModifier")
-        updated_items, _, _ = native_items.project(renamed, facts._resolve)
+        current_items, _, _ = native_items.project(tables, facts._resolve)
+        legacy = copy.deepcopy(tables)
+        for row in legacy["Mods"]["rows"]:
+            row["values"]["IsEssenceOnlyModifier"] = not row["values"].pop("IsUnscalable")
+        legacy_items, _, _ = native_items.project(legacy, facts._resolve)
         self.assertEqual(
-            updated_items["mods"][0]["essence_only_raw"],
-            not legacy_items["mods"][0]["essence_only_raw"],
+            legacy_items["mods"][0]["essence_only_raw"],
+            not current_items["mods"][0]["essence_only_raw"],
         )

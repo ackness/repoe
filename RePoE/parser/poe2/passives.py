@@ -32,19 +32,25 @@ TRANSLATION_FILES = {
 }
 
 
-def _column(row, name, legacy=None):
+def _column(row, name, legacy=None, *, optional=False):
     # DatRecord is a list; membership does not test its physical/virtual keys.
     try:
         return row[name]
     except KeyError:
-        if legacy is None:
-            raise
-        return row[legacy]
+        if legacy is not None:
+            try:
+                return row[legacy]
+            except KeyError:
+                pass
+        if optional:
+            return None
+        raise
 
 
 def passive(row, translation_file, lang):
     legacy = {"ReminderStrings": "ReminderTextKeys", "AtlasNodeGroup": "AtlasnodeGroup"}
-    result = {key: _column(row, col, legacy.get(col)) for col, key in PASSIVE_COLS.items()}
+    optional = {"ReminderStrings"}
+    result = {key: _column(row, col, legacy.get(col), optional=col in optional) for col, key in PASSIVE_COLS.items()}
     buffs = _column(row, "PassiveSkillBuffs", "PassiveSkillBuffsKeys")
     if buffs:
         result["buff_definitions"] = [_column(buff, "BuffDefinition", "BuffDefinitionsKey")["Id"] for buff in buffs]

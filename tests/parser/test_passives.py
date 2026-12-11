@@ -70,6 +70,10 @@ class PassiveTests(unittest.TestCase):
                 self.assertEqual(result["reminder_text"], ["reminder"])
                 self.assertEqual(result["atlas_group"], "group")
                 self.assertEqual(result["buff_definitions"], ["buff"])
+        source = row([])
+        del source["ReminderStrings"]
+        result = passive(DatRecordLike(source), None, "English")
+        self.assertIsNone(result["reminder_text"])
 
 
 if __name__ == "__main__":

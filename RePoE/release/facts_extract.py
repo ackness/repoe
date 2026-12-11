@@ -106,10 +106,10 @@ def static_resource_paths():
 # --- official passive tree reference -------------------------------------------------------------
 
 
-def official_tree_spec(sources_lock=ROOT / "sources" / "sources.lock.json"):
+def official_tree_spec(sources_lock=ROOT / "sources" / "sources.lock.json", *, patch=None):
     """Load the pinned GGG skill-tree export entry from ``sources/sources.lock.json``."""
     lock = decode(regular(sources_lock).read_bytes())
-    entry = lock["sources"][OFFICIAL_TREE_LOCK_KEY]
+    entry = lock["sources"][facts_archive.official_tree_lock_key(patch)]
     revision = entry["revision"]
     expected_sha = entry["sha256"]
     rel_path = entry["path"]
@@ -153,9 +153,10 @@ def resolve_tree_reference(
     *,
     cache_dir=CACHE / "downloads",
     sources_lock=ROOT / "sources" / "sources.lock.json",
+    patch=None,
 ):
     """Return ``(member_path, raw_bytes)`` for the pinned official passive tree JSON."""
-    spec = official_tree_spec(sources_lock)
+    spec = official_tree_spec(sources_lock, patch=patch)
     expected = spec["sha256"]
     if explicit_path is not None:
         raw = read_file(explicit_path, MAX_TREE_REFERENCE_BYTES)
@@ -548,6 +549,7 @@ def extract_with_fetcher(
         tree_member, tree_bytes = resolve_tree_reference(
             tree_reference_path,
             sources_lock=sources_lock,
+            patch=patch,
         )
         tree_dest = stage_tree / tree_member
         tree_dest.parent.mkdir(parents=True, exist_ok=True)
@@ -580,7 +582,7 @@ def extract_from_inputs(patch, source_spec, out_dir, *, rehearsal=False, repo=RO
         work = Path(temporary)
         stage_tree = work / "package"
         backend = facts_archive.extract_inputs(source_spec, patch, work, stage_tree, target, repo=repo)
-        tree = official_tree_spec()["member"]
+        tree = official_tree_spec(patch=patch)["member"]
         details = {
             "rehearsal": rehearsal,
             "historical_replay": True,

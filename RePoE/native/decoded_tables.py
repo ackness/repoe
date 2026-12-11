@@ -26,7 +26,7 @@ from RePoE.native import locale_probe as probe
 ROOT = env.ROOT
 FORMAT = "repoe-localized-tables/v2"
 POLICY = "stable-key-current-english-all-nontext/v1"
-SPEC_SHA = "c9417f03e2205ff649721c3dbf9620ee0c703bf905b3cf53469ce3eda86f1e25"
+SPEC_SHA = "fc0b10e22e2c4d8042bfb194dddbd0a7035d9d9e4876338a3ca0a810160dee7d"
 
 
 def pinned(path, expected, cap):

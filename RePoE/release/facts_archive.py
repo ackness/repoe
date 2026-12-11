@@ -138,9 +138,15 @@ def _target(target):
     return valid_patch(target["game_patch"])
 
 
-def _tree_reference():
+def official_tree_lock_key(patch=None):
+    if patch is not None and int(valid_patch(patch).split(".", 1)[0]) >= 1:
+        return "official-passive-tree-1.0.0"
+    return "official-passive-tree"
+
+
+def _tree_reference(patch=None):
     lock = _object(regular(ROOT / "sources/sources.lock.json").read_bytes(), "sources.lock.json")
-    entry = lock["sources"]["official-passive-tree"]
+    entry = lock["sources"][official_tree_lock_key(patch)]
     require(re.fullmatch(r"[0-9a-f]{40}", entry["revision"]), "Invalid official tree revision")
     require(re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]), "Invalid official tree SHA-256")
     return f"passive-tree/tree-reference/official-tree-{entry['revision'][:8]}.json", entry["sha256"]
@@ -420,10 +426,10 @@ def _verify_crafting(crafting, fact_raw, fact_manifest):
 
 def validate_facts(archive, target):
     """Validate an open facts ZipFile and return its verified sibling receipts."""
-    _target(target)
+    patch = _target(target)
     _, manifest = _manifest(archive)
     _release_manifest(manifest, "facts", target)
-    tree = _tree_reference()
+    tree = _tree_reference(patch)
     pins = manifest["files"]
     _inventory(set(pins), _members(GROUPS) | {tree[0]}, "facts package")
     _verify_tree(pins, tree)
@@ -536,7 +542,7 @@ def extract_inputs(source_spec, patch, work, stage_tree, target, *, repo=ROOT):
         for kind in ("ordinary", "intl_text"):
             _release_manifest(manifests[kind], kind, target)
 
-        tree = _tree_reference()
+        tree = _tree_reference(target["game_patch"])
         ordinary_groups = GROUPS.keys() - DISPLAY_GROUPS - {"crafting"}
         ordinary_members = _members(ordinary_groups) | {tree[0]}
         display_members = _members(DISPLAY_GROUPS)
