@@ -259,11 +259,31 @@ class NativeFactsTests(NativeFactsFixture):
         self.assertEqual(self.load("manifest.json")["source_identity"]["game_patch"], "0.5.5.8")
         validator = "RePoE/client/source_io.py"
         self.assertEqual(
-            manifest["producer"][validator], schema_candidate._sha((schema_candidate.ROOT / validator).read_bytes())
+            manifest["producer"][validator],
+            schema_candidate._sha((schema_candidate.ROOT / validator).read_bytes()),
         )
 
+    def test_hotfix_letter_patch_is_preserved_in_exported_facts(self):
+        self.source["game_patch"] = "1.0.0b"
+        self.write_lock()
+        manifest = self.create()
+        self.assertEqual(manifest["source_identity"]["game_patch"], "1.0.0b")
+        self.assertEqual(self.load("manifest.json")["source_identity"]["game_patch"], "1.0.0b")
+
     def test_malformed_patch_fails_before_output(self):
-        for value in (None, "", "0558", "0.5..8", "0.5.5.8beta", "0.5.5.8\n", 558, [0, 5, 5, 8]):
+        for value in (
+            None,
+            "",
+            "0558",
+            "0.5..8",
+            "1.0a",
+            "0.5.5.8beta",
+            "1.0.0B",
+            "1.0.0ab",
+            "0.5.5.8\n",
+            558,
+            [0, 5, 5, 8],
+        ):
             with self.subTest(game_patch=value):
                 self.source["game_patch"] = value
                 self.write_lock()

@@ -49,7 +49,7 @@ from RePoE.release.pins import (
 TAG_PREFIX = "facts/"
 PUBLISH_RESULT_SCHEMA = "repoe-facts-publish-result/v1"
 # A published inputs/<patch>-<n> Release tag: pinned upstream bytes, a trusted capture.
-INPUTS_TAG = re.compile(r"inputs/[0-9]+(?:\.[0-9]+)+-[1-9][0-9]*")
+INPUTS_TAG = re.compile(r"inputs/[0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?-[1-9][0-9]*")
 
 UNTRUSTED_SOURCE = (
     "formal publication requires a trusted capture (CDN, --client-ggpk or --from-inputs <tag>); "

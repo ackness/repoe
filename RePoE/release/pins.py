@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache" / "release"
 HEX = re.compile(r"[0-9a-f]{64}")
-PATCH = re.compile(r"[0-9]+(?:\.[0-9]+)+")
+PATCH = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?")
 
 
 def require(condition, message):

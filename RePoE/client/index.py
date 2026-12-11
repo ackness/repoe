@@ -61,7 +61,9 @@ def load_request(path):
     draft.fields(request, ("schema", "game", "realm", "game_patch", "decoder", "resources"), "index request")
     if request["schema"] != REQUEST or request["game"] != "poe2" or request["realm"] != "international":
         raise ValueError("Expected an explicit international PoE2 index request")
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", draft.text(request["game_patch"], "patch", 64)):
+    if not re.fullmatch(
+        r"[0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?", draft.text(request["game_patch"], "patch", 64)
+    ):
         raise ValueError("Expected an explicit numeric patch")
     pins = request["decoder"]
     draft.fields(pins, ("repository", "revision", "pyooz_version", "uv_lock_sha256"), "decoder pins")

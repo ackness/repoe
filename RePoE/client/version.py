@@ -30,7 +30,7 @@ HANDSHAKE = bytes.fromhex("0107")
 TIMEOUT = 8.0
 MAX_RESPONSE = 65536
 RECEIPT = "observation.json"
-_ROOT = re.compile(r"https://patch-poe2\.poecdn\.com/([0-9]+(?:\.[0-9]+)+)/")
+_ROOT = re.compile(r"https://patch-poe2\.poecdn\.com/([0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?)/")
 
 
 def parse_response(raw: bytes) -> dict[str, str] | None:

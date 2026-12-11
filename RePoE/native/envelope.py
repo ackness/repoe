@@ -8,7 +8,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 HEX_SHA256 = re.compile(r"[a-f0-9]{64}")
-NUMERIC_PATCH = re.compile(r"[0-9]+(?:\.[0-9]+)+")
+NUMERIC_PATCH = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+(?:\.[0-9]+)*[a-z]?)?")
 REALMS = frozenset({"international", "china"})
 ACQUISITION_STATUSES = frozenset({"unreviewed-acquisition-draft", "reviewed-source-input"})
 
