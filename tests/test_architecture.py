@@ -58,6 +58,17 @@ FROZEN_SOURCES_LOCK_ENTRIES = {
 }
 
 
+def _resolve_relative_import(py_path: Path, level: int, module: str | None, names: list[str]) -> set[str]:
+    rel = py_path.relative_to(ROOT).with_suffix("")
+    pkg_parts = list(rel.parts[:-1])
+    if level > len(pkg_parts):
+        return set()
+    base = pkg_parts[: len(pkg_parts) - (level - 1)]
+    if module:
+        return {".".join([*base, module])}
+    return {".".join([*base, name]) for name in names}
+
+
 def _imported_modules(py_path: Path) -> set[str]:
     tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
     modules: set[str] = set()
@@ -65,8 +76,13 @@ def _imported_modules(py_path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 modules.add(alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            modules.add(node.module)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                modules.update(
+                    _resolve_relative_import(py_path, node.level, node.module, [alias.name for alias in node.names])
+                )
+            elif node.module:
+                modules.add(node.module)
     return modules
 
 
@@ -140,6 +156,14 @@ class ArchitectureTests(unittest.TestCase):
                 json.dumps(doc[section][key], sort_keys=True, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
             self.assertEqual(actual, expected, f"Historical sources.lock entry modified: {section}.{key}")
+
+    def test_relative_import_resolution_catches_layer_violations(self):
+        sample_path = ROOT / "RePoE/client/sample.py"
+        self.assertEqual(_resolve_relative_import(sample_path, 2, "native", ["facts"]), {"RePoE.native"})
+        self.assertEqual(
+            _resolve_relative_import(sample_path, 2, None, ["native", "release"]), {"RePoE.native", "RePoE.release"}
+        )
+        self.assertEqual(_resolve_relative_import(sample_path, 1, "helper", ["x"]), {"RePoE.client.helper"})
 
 
 if __name__ == "__main__":

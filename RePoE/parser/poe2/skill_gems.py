@@ -34,13 +34,30 @@ def get_non_4k_path(path: str):
     return "/".join(parts)
 
 
+_GEM_TYPE_BY_INT = {0: "active", 1: "support", 2: "spirit"}
+_GEM_TYPE_BY_NAME = {
+    "active": "active",
+    "support": "support",
+    "meta": "spirit",
+    "spirit": "spirit",
+}
+
+
 def _convert_gem_type(raw: Any) -> str:
     if hasattr(raw, "value"):
         raw = raw.value
+    if isinstance(raw, bool):
+        raise ValueError(f"Unsupported GemType value: {raw!r}")
     if isinstance(raw, int):
-        return ["active", "support", "spirit"][raw]
-    name = str(raw).lower()
-    return "spirit" if name == "meta" else name
+        try:
+            return _GEM_TYPE_BY_INT[raw]
+        except KeyError as exc:
+            raise ValueError(f"Unsupported GemType value: {raw!r}") from exc
+    if isinstance(raw, str):
+        mapped = _GEM_TYPE_BY_NAME.get(raw.lower())
+        if mapped is not None:
+            return mapped
+    raise ValueError(f"Unsupported GemType value: {raw!r}")
 
 
 def convert_gem(skill_gem: DatRecord, gem_effect: DatRecord, support_gem: Optional[DatRecord]) -> Dict[str, Any]:
