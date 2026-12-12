@@ -51,7 +51,8 @@ FACT_PAYLOADS = {
     *(f"tables/{name}.json" for name in FACT_TABLES),
 }
 CRAFT_PAYLOADS = {"crafting.json", "input-manifest.json", *(f"{name}.json" for name in crafting_facts.TABLES)}
-DISPLAY_TABLES = ("ActiveSkills", "GemEffects", "ItemClasses", "MonsterVarieties")
+LEGACY_DISPLAY_TABLES = ("ActiveSkills", "GemEffects", "ItemClasses", "MonsterVarieties")
+DISPLAY_TABLES = (*LEGACY_DISPLAY_TABLES, "Ascendancy", "BaseItemTypes", "Characters", "PassiveSkills")
 TABLE_GROUPS = {
     "minions/supplement": ("MonsterCategories",),
     "spectres/supplement": ("MonsterCategories",),
@@ -317,7 +318,13 @@ def _verify_tables(archive, directory, manifest, selected):
     chinese = directory == TRADITIONAL
     language = "Traditional Chinese" if chinese else "English"
     prefix = "Data/Balance/Traditional Chinese/" if chinese else "Data/Balance/"
-    paths = {name: f"{prefix}{name}.datc64" for name in TABLE_GROUPS[directory]}
+    names = TABLE_GROUPS[directory]
+    # Published facts and historical inputs may predate the four name tables.
+    if directory in DISPLAY_GROUPS and set(selected["resources"]) == {
+        f"{prefix}{name}.datc64" for name in LEGACY_DISPLAY_TABLES
+    }:
+        names = LEGACY_DISPLAY_TABLES
+    paths = {name: f"{prefix}{name}.datc64" for name in names}
     require(
         set(selected["resources"]) == set(paths.values())
         and selected.get("language", "English") == language
@@ -395,6 +402,10 @@ def _verify_display(default, traditional):
     require(
         english["source_lock_sha256"] == chinese["source_lock_sha256"],
         "Display tables must share one source lock",
+    )
+    require(
+        default["summary"]["tables"].keys() == traditional["summary"]["tables"].keys(),
+        "English and Traditional Chinese display table inventories differ",
     )
 
 

@@ -15,9 +15,9 @@ from . import index as client_index, sources as client_sources
 from .limits import (
     MAX_BUNDLE_COMPRESSED,
     MAX_BUNDLE_RAW,
+    MAX_FACTS_SELECTED_RAW,
     MAX_RANGE,
     MAX_RESOURCE,
-    MAX_SELECTED_RAW,
 )
 from .source_io import (
     MIB,
@@ -255,7 +255,7 @@ class CdnIndex:
             raise ValueError("Paths not found in CDN index: " + ", ".join(missing))
         for name, record in found.items():
             self._selected_raw[name] = record["length"]
-        client_sources.integer(sum(self._selected_raw.values()), 0, MAX_SELECTED_RAW, "selected raw total")
+        client_sources.integer(sum(self._selected_raw.values()), 0, MAX_FACTS_SELECTED_RAW, "selected raw total")
         return found
 
 
@@ -441,7 +441,7 @@ class GgpkFetcher:
             self._seen[path] = entry
             fetched[path] = (raw, entry)
         client_sources.integer(
-            sum(entry["bytes"] for entry in self._seen.values()), 0, MAX_SELECTED_RAW, "selected raw total"
+            sum(entry["bytes"] for entry in self._seen.values()), 0, MAX_FACTS_SELECTED_RAW, "selected raw total"
         )
         return fetched
 
