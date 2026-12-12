@@ -27,8 +27,8 @@ Archive members (all pure client facts, no PoBR codec or policy files):
 | `passive-tree/tree-reference/official-tree-<rev>.json` | Pinned GGG `poe2-skilltree-export` entry from `sources/sources.lock.json` | PoBR `pobr-pack` |
 | `stat-descriptions/supplement/` | `RePoE.native.tables` (9 stat-description lookup tables) | PoBR `pobr-pack` |
 | `stat-descriptions/item-descriptions/` | `RePoE.native.descriptions` (dynamic CSD `include` closure from aura root) | PoBR `pobr-pack` |
-| `display-tables/default/` | `RePoE.native.tables` (`English`: `ActiveSkills`, `GemEffects`, `ItemClasses`, `MonsterVarieties`) | `poe2-zh-cn-stats` |
-| `display-tables/traditional-chinese/` | `RePoE.native.tables` (`Traditional Chinese`: same 4 tables, shared `source-lock.json`) | `poe2-zh-cn-stats` |
+| `display-tables/default/` | `RePoE.native.tables` (English `ActiveSkills`, `GemEffects`, `ItemClasses`, `MonsterVarieties`, plus `Ascendancy`, `BaseItemTypes`, `Characters` and `PassiveSkills` for current exports) | `poe2-zh-cn-stats` |
+| `display-tables/traditional-chinese/` | `RePoE.native.tables` (Traditional Chinese, same inventory and shared `source-lock.json` as the English tables) | `poe2-zh-cn-stats` |
 
 Fresh captures share one `source-lock.json`. Historical replay preserves each
 export's original lock. In both paths the two display-table manifests must

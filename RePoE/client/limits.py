@@ -27,6 +27,8 @@ MAX_TARGET_TABLE_JSON_BYTES = 128 * MIB
 MAX_PARENT_FACTS_BYTES = 1024 * MIB
 
 # Limits for the multi-export facts archive and its metadata.
+# The 1.0 English and Traditional Chinese name tables bring the full extraction to ~132 MiB.
+MAX_FACTS_SELECTED_RAW = 144 * MIB
 MAX_FACTS_ZIP_BYTES = 256 * MIB
 MAX_FACTS_MEMBER_BYTES = 256 * MIB
 MAX_FACTS_EXPANDED_BYTES = 1024 * MIB

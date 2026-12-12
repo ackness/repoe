@@ -217,6 +217,23 @@ class FactsArchiveTest(unittest.TestCase):
         with zip_buffer(release_members("facts", files)) as archive, self.assertRaisesRegex(ValueError, message):
             facts_archive.validate_facts(archive, TARGET)
 
+    def test_display_tables_accept_both_generations_but_require_matching_inventory(self):
+        display = facts_archive.DISPLAY_GROUPS
+        old = facts_archive.LEGACY_DISPLAY_TABLES
+        self.assertEqual(
+            set(facts_archive.DISPLAY_TABLES) - set(old), {"Ascendancy", "BaseItemTypes", "Characters", "PassiveSkills"}
+        )
+        with mock.patch.dict(facts_archive.TABLE_GROUPS, dict.fromkeys(display, old)):
+            legacy = neutral_members()
+        with zip_buffer(release_members("facts", legacy)) as archive:
+            facts_archive.validate_facts(archive, TARGET)
+        with mock.patch.dict(facts_archive.TABLE_GROUPS, {facts_archive.TRADITIONAL: old}):
+            mixed = neutral_members()
+        self.assert_invalid_facts(mixed, "inventories differ")
+        with mock.patch.dict(facts_archive.TABLE_GROUPS, dict.fromkeys(display, (*old, "Characters"))):
+            partial = neutral_members()
+        self.assert_invalid_facts(partial, "table resource or language mismatch")
+
     def test_extract_replays_all_groups_and_retains_verified_crafting_zip(self):
         files = neutral_members()
         self.write_inputs(historical_members(files))
