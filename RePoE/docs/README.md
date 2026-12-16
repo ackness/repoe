@@ -13,6 +13,7 @@ Formats and contracts, grouped like the code. Release procedure:
 | [client-source-draft.md](client/client-source-draft.md) | `client:draft`: an unreviewed first acquisition |
 | [client-index.md](client/client-index.md) | `client:locate`: resource lookup in a fixed index |
 | [client-capture.md](client/client-capture.md) | `client:capture`: verifying an owner-run local China client capture and extracting explicit paths |
+| [client-trade-catalog.md](client/client-trade-catalog.md) | `client:trade`: fixed read-only PoE2 trade2 items/stats API snapshots and offline receipt verification |
 | [source-rebinding.md](client/source-rebinding.md) | `source:rebind` (historical): the 0.5.5.5 source-lock correction and portable facts envelope |
 
 ## Native facts: `RePoE/native/` → [native/](native/)
@@ -31,6 +32,7 @@ Formats and contracts, grouped like the code. Release procedure:
 | [native_locale_probe.md](native/native_locale_probe.md) | Memory locale decoding |
 | [decoded_locale_tables.md](native/decoded_locale_tables.md) | Decoded language observations (`repoe-localized-tables/v2`) |
 | [description_relations.md](native/description_relations.md) | Observed description-relation tables |
+| [native_trade_catalog.md](native/native_trade_catalog.md) | `trade:candidate`: offline trade2 items/stats validation, unique base-type mappings and stat catalog scale metrics |
 
 ## Facts release pipeline: `RePoE/release/` → [release/](release/)
 

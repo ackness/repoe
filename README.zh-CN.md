@@ -103,9 +103,9 @@ RePoE/data/                   旧版导出的默认目录；Git 忽略
 | 主题 | 文档 |
 | --- | --- |
 | 事实发布流水线 | [事实提取与发布流水线](RePoE/docs/release/facts-pipeline.md)与 [RELEASING.md](RELEASING.md) |
-| 客户端获取与补丁观测 | [来源](RePoE/docs/client/client-sources.md)、[版本](RePoE/docs/client/client-version.md)、[草稿](RePoE/docs/client/client-source-draft.md)、[查找](RePoE/docs/client/client-index.md)、[校验](RePoE/docs/client/source-rebinding.md)、[本地捕获](RePoE/docs/client/client-capture.md) |
+| 客户端获取与补丁观测 | [来源](RePoE/docs/client/client-sources.md)、[版本](RePoE/docs/client/client-version.md)、[草稿](RePoE/docs/client/client-source-draft.md)、[查找](RePoE/docs/client/client-index.md)、[校验](RePoE/docs/client/source-rebinding.md)、[本地捕获](RePoE/docs/client/client-capture.md)、[交易目录快照](RePoE/docs/client/client-trade-catalog.md) |
 | 原生技能与宝石 | [基础事实](RePoE/docs/native/native_facts.md)、[核心技能](RePoE/docs/native/native_core_skills.md)、[宝石约束](RePoE/docs/native/native_gems.md) |
-| 物品、角色与制作 | [物品／角色事实](RePoE/docs/native/native_items_actors.md)、[物品继承](RePoE/docs/native/native_item_inheritance.md)、[玩家上下文](RePoE/docs/native/native_player_context.md)、[制作事实](RePoE/docs/native/native_crafting_facts.md) |
+| 物品、角色与制作 | [物品／角色事实](RePoE/docs/native/native_items_actors.md)、[物品继承](RePoE/docs/native/native_item_inheritance.md)、[玩家上下文](RePoE/docs/native/native_player_context.md)、[制作事实](RePoE/docs/native/native_crafting_facts.md)、[交易目录导出](RePoE/docs/native/native_trade_catalog.md) |
 | 描述与语言 | [CSD 分支](RePoE/docs/native/native_descriptions.md)、[补充／本地化表](RePoE/docs/native/native_tables.md)、[描述关系](RePoE/docs/native/description_relations.md) |
 | 旧版 JSON 格式 | [属性](RePoE/docs/stats.md)、[词缀](RePoE/docs/mods.md)、[物品](RePoE/docs/base_items.md)、[宝石](RePoE/docs/gems.md)、[增幅物（augments）](RePoE/docs/augments.md)，以及[其他领域文件](RePoE/docs/README.md#legacy-json-formats-repoeparser) |
 

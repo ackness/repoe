@@ -102,6 +102,14 @@ run = "python -B -m RePoE.client.capture"
 description = "Observe the official PoE2 TCP patch endpoint; optional fresh raw observation output"
 run = "python -B -m RePoE.client.version"
 
+[tasks."client:trade"]
+description = "Fetch, import or verify a fixed PoE2 trade2 items/stats API snapshot (python -I, stdlib only)"
+run = "python -I -B -c 'import pathlib, sys; sys.path.insert(0, str(pathlib.Path.cwd())); from RePoE.client.trade_catalog import main; main()'"
+
+[tasks."trade:candidate"]
+description = "Validate a pinned trade2 snapshot offline and export deterministic unique/stats candidates under .cache/"
+run = "uv run --locked --offline python -I -B -c 'import pathlib, sys; sys.path.insert(0, str(pathlib.Path.cwd())); from RePoE.native.trade_catalog import main; main()'"
+
 [tasks."facts:player"]
 description = "Export pinned starting/keyword/metadata context; no actor binding or formulas"
 run = "uv run --locked --offline python -B -m RePoE.native.player"

@@ -36,6 +36,10 @@ MAX_FACTS_METADATA_BYTES = 4 * MIB
 MAX_FACTS_TABLES_BYTES = 64 * MIB
 MAX_TREE_REFERENCE_BYTES = 32 * MIB
 
+# Limits for official PoE2 trade API snapshots (items/stats).
+MAX_TRADE_BODY_BYTES = 16 * MIB
+MAX_TRADE_RECEIPT_BYTES = MIB
+
 
 def utilisation(resource_sizes, *, network_reserved=None):
     """Percentages for existing command summaries; leave receipts unchanged."""

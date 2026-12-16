@@ -1,0 +1,67 @@
+{
+  "captured_at_utc": "2026-12-16T15:30:37.287507Z",
+  "endpoints": {
+    "items": {
+      "bytes": 206721,
+      "fetched_at_utc": "2026-12-16T15:30:37.337117Z",
+      "file": "raw/items.json",
+      "headers": {
+        "cache-control": "public, max-age=14400",
+        "cf-ray": "a6aebaf73f3c3eba-FRA",
+        "content-type": "application/json",
+        "date": "Wed, 16 Dec 2026 15:30:37 GMT",
+        "last-modified": "Wed, 16 Dec 2026 15:25:09 GMT",
+        "server": "cloudflare"
+      },
+      "sha256": "d4c987c7a268714dffd0eecf4bb349c9744422edff96a084d0fe81a19d7ef2af",
+      "started_at_utc": "2026-12-16T15:30:37.289812Z",
+      "status": 200,
+      "url": "https://www.pathofexile.com/api/trade2/data/items"
+    },
+    "stats": {
+      "bytes": 974384,
+      "fetched_at_utc": "2026-12-16T15:30:42.400913Z",
+      "file": "raw/stats.json",
+      "headers": {
+        "cache-control": "public, max-age=14400",
+        "cf-ray": "a6aebb16bc91db10-FRA",
+        "content-type": "application/json",
+        "date": "Wed, 16 Dec 2026 15:30:42 GMT",
+        "last-modified": "Wed, 16 Dec 2026 15:20:03 GMT",
+        "server": "cloudflare"
+      },
+      "sha256": "acc3c89052bdbd44e37ffe2c444cf20dd94d16468de3fdd3ab992e96d5ea7bd7",
+      "started_at_utc": "2026-12-16T15:30:42.338312Z",
+      "status": 200,
+      "url": "https://www.pathofexile.com/api/trade2/data/stats"
+    }
+  },
+  "game": "poe2",
+  "game_patch": null,
+  "language": "English",
+  "producer": {
+    "code_sha256": {
+      "RePoE/__init__.py": "a4b5da428da8625b74d47b5600b596502f7bb77ca5c3015c30f00b6c9a892f0c",
+      "RePoE/client/__init__.py": "eb9b6897a33c5d47106546d4350229e91ebba487f2177e9fdcc9f413cce19280",
+      "RePoE/client/limits.py": "84482e5aea2ca8d240a870d297654469a702cf467d31493d82bdcbddc97d6b28",
+      "RePoE/client/source_io.py": "2d163d82708ccbed8719cc1e067f2d976d7228cdec2dd29a4c3f4de573275d9c",
+      "RePoE/client/trade_catalog.py": "d2936cce8a54487c702ee2a3c1cd8808403656b6c5ed1d3a7a3543ddea960520"
+    },
+    "module": "RePoE.client.trade_catalog",
+    "python": "3.15.2 (main, Nov 11 2026, 00:19:20) [Clang 23.1.3 ]"
+  },
+  "production_ready": false,
+  "realm": "international",
+  "request_policy": {
+    "cookies": false,
+    "interval_seconds": 5.0,
+    "max_body_bytes": 16777216,
+    "method": "GET",
+    "redirects": false,
+    "retries": 0,
+    "user_agent": "repoe-facts-snapshot/1.0"
+  },
+  "schema": "repoe-trade-catalog-snapshot/v1",
+  "scope": "Fixed official PoE2 international trade API response snapshot only. HTTP Last-Modified is not a game patch; does not certify client build, realm parity, gameplay semantics or redistribution rights.",
+  "status": "unreviewed-trade-snapshot"
+}
