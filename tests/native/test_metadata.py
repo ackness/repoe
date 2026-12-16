@@ -1,8 +1,13 @@
 """Portable lexical metadata contracts; no client files or inheritance semantics."""
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
+from RePoE.native import envelope, metadata
 from RePoE.native.metadata import parse_metadata, resource_path, validate_closure
+from tests.client.test_export_receipt import check_exporter, checkout
 
 
 def raw(text):
@@ -125,3 +130,95 @@ class NativeMetadataTests(unittest.TestCase):
     def test_block_depth_is_bounded(self):
         with self.assertRaisesRegex(ValueError, "depth"):
             parse("Metadata/Test.ot", 'extends "nothing"\n' + "Nested\n{\n" * 33 + "}\n" * 33)
+
+
+class MetadataCandidateTests(unittest.TestCase):
+    def setUp(self):
+        cache = metadata.ROOT / ".cache"
+        cache.mkdir(exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(prefix="metadata-candidate-test-", dir=cache)
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        checkout(self)
+        self.raw = self.root / "raw"
+        self.raw.mkdir()
+        self.lock = self.root / "lock.json"
+        self.source = {
+            "kind": "official-client-resource-candidate",
+            "game": "poe2",
+            "game_patch": "1.0.0.4.3",
+            "realm": "international",
+            "acquisition": {
+                "status": "unreviewed-acquisition-draft",
+                "evidence": [{"kind": "synthetic", "sha256": "a" * 64}],
+            },
+            "roots": ["Metadata/Characters/Character.ot"],
+            "resources": {},
+        }
+        self.set_file(
+            "Metadata/Characters/Character.ot",
+            'version 3\nabstract\nextends "nothing"\nStats\n{\n\tunarmed_base_critical_strike_chance = 500\n\tbase_critical_hit_damage_bonus = 100\n}\n',
+        )
+
+    def set_file(self, resource, text):
+        data = raw(text)
+        path = self.raw / resource
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        self.source["resources"][resource] = {"bytes": len(data), "sha256": envelope._sha(data)}
+        self.pin()
+
+    def pin(self):
+        self.lock.write_bytes(envelope._json({"schema_version": 1, "sources": {"selected": self.source}}))
+        self.expected = envelope._sha(self.lock.read_bytes())
+
+    def create(self, out="candidate", **options):
+        return metadata.create_candidate(
+            source_lock=self.lock,
+            source="selected",
+            raw=self.raw,
+            expected_source_lock_sha256=self.expected,
+            out=self.root / out,
+            **options,
+        )
+
+    def test_export_writes_receipt_refuses_dirty_and_rehearses_identically(self):
+        def export(name, **options):
+            self.create(name, **options)
+            return self.root / name
+
+        check_exporter(self, export, "RePoE.native.metadata")
+
+    def test_exports_character_ot_lexical_stats_and_deterministic_replay(self):
+        manifest = self.create()
+        self.assertEqual(manifest["format"], metadata.FORMAT)
+        self.assertFalse(manifest["production_ready"])
+        self.assertEqual(manifest["summary"]["files"], 1)
+        self.assertEqual(manifest["summary"]["roots"], 1)
+        self.assertEqual(manifest["summary"]["plain_stats_assignments"], 2)
+        document = json.loads((self.root / "candidate/metadata.json").read_bytes())
+        self.assertEqual(document["format"], metadata.ARCHIVE_FORMAT)
+        self.assertEqual(document["roots"], ["Metadata/Characters/Character.ot"])
+        self.assertEqual(document["literal_closure_heights"], {"Metadata/Characters/Character.ot": 0})
+        assignments = document["files"]["Metadata/Characters/Character.ot"]["assignments"]
+        self.assertEqual(
+            [(a["key_raw"], a["value_raw"], a["plain_stats_scope"]) for a in assignments],
+            [
+                ("unarmed_base_critical_strike_chance", "500", True),
+                ("base_critical_hit_damage_bonus", "100", True),
+            ],
+        )
+        replay = self.create("replay")
+        self.assertEqual(manifest, replay)
+
+    def test_tamper_missing_parent_and_unsafe_paths_fail_without_output(self):
+        path = self.raw / "Metadata/Characters/Character.ot"
+        original = path.read_bytes()
+        path.write_bytes(original + b"x")
+        with self.assertRaisesRegex(ValueError, "(byte limit|fingerprint)"):
+            self.create()
+        path.write_bytes(original)
+        self.set_file("Metadata/Characters/Character.ot", 'extends "Metadata/Characters/Missing"\n')
+        with self.assertRaisesRegex(ValueError, "Missing literal metadata parent"):
+            self.create()
+        self.assertFalse((self.root / "candidate").exists())

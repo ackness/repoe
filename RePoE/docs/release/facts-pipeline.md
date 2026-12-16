@@ -21,11 +21,12 @@ Archive members (all pure client facts, no PoBR codec or policy files):
 | `facts/` + `facts.export-receipt.json` | `RePoE.native.facts` (`items-actors-bc`, 77 DAT tables + default PSG) | PoBR `pobr-pack` |
 | `crafting/` + `crafting.export-receipt.json` | `RePoE.native.crafting_facts` (7-table crafting projection) | PoBR `pobr-pack` |
 | `base-items/supplement/` + `.export-receipt.json` | `RePoE.native.item_inheritance` (dynamic `.it` closure from `BaseItemTypes.InheritsFrom`) | PoBR `pobr-pack` |
+| `characters/metadata/` + `.export-receipt.json` | `RePoE.native.metadata` (dynamic `.ot` closure from `Metadata/Characters/Character.ot`) | PoBR `pobr-pack` |
 | `minions/supplement/`, `spectres/supplement/` | `RePoE.native.tables` (`MonsterCategories`) | PoBR `pobr-pack` |
-| `passive-tree/supplement/` | `RePoE.native.tables` (8 tree/buff/gem lookups, 7 jewel tables and `KillstreakThresholds`) | PoBR `pobr-pack` |
+| `passive-tree/supplement/` | `RePoE.native.tables` (8 tree/buff/gem lookups, 7 jewel tables, `KillstreakThresholds` and `CurseTypes`) | PoBR `pobr-pack` |
 | `passive-tree/tree-descriptions/` | `RePoE.native.descriptions` (dynamic CSD `include` closure from 8 tree roots) | PoBR `pobr-pack` |
 | `passive-tree/tree-reference/official-tree-<rev>.json` | Pinned GGG `poe2-skilltree-export` entry from `sources/sources.lock.json` | PoBR `pobr-pack` |
-| `stat-descriptions/supplement/` | `RePoE.native.tables` (9 stat-description lookups, 4 Affinity tables and `ModGrantedSkills`) | PoBR `pobr-pack` |
+| `stat-descriptions/supplement/` | `RePoE.native.tables` (9 stat-description lookups, 4 Affinity tables, `ModGrantedSkills`, 2 catalyst tables and 4 unique catalogue tables) | PoBR `pobr-pack` |
 | `stat-descriptions/item-descriptions/` | `RePoE.native.descriptions` (dynamic CSD `include` closure from aura root) | PoBR `pobr-pack` |
 | `display-tables/default/` | `RePoE.native.tables` (English `ActiveSkills`, `GemEffects`, `ItemClasses`, `MonsterVarieties`, plus `Ascendancy`, `BaseItemTypes`, `Characters` and `PassiveSkills` for current exports) | `poe2-zh-cn-stats` |
 | `display-tables/traditional-chinese/` | `RePoE.native.tables` (Traditional Chinese, same inventory and shared `source-lock.json` as the English tables) | `poe2-zh-cn-stats` |
@@ -34,12 +35,17 @@ Fresh captures share one `source-lock.json`. Historical replay preserves each
 export's original lock. In both paths the two display-table manifests must
 carry the same `source_lock_sha256`.
 
-The [jewel tables](../native/native_tables.md#jewel-tables) and
+The [jewel tables](../native/native_tables.md#jewel-tables),
 [mod grants and Killstreak thresholds](../native/native_tables.md#mod-grants-and-killstreak-thresholds)
+and [catalyst, unique catalogue and curse tables](../native/native_tables.md#catalyst-unique-catalogue-and-curse-tables)
 are in the English `tables.json` files. Fresh exports check references to the
-core Stats, Tags, PassiveSkills, Mods and MonsterVarieties rows from the same
-acquisition. The verifier accepts exact tree/stat supplement pairs of 8/9,
-15/13 and 16/14 tables. It rejects incomplete additions and mixed generations.
+core ActionTypes, Stats, Tags, PassiveSkills, Mods and MonsterVarieties rows
+from the same acquisition. [Character metadata](../native/native_player_context.md#standalone-metadata-candidate)
+exports the literal `Metadata/Characters/Character.ot` closure without actor
+binding or stat merging. The verifier accepts exact supplement generations of
+8/9, 15/13 and 16/14 tables (11 groups without `characters/metadata`) and
+17/20 tables paired with `characters/metadata` (12 groups). It rejects
+incomplete additions and mixed generations.
 
 ## Acquisition backends (`mise run facts:extract`)
 

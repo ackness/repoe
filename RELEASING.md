@@ -66,7 +66,8 @@ Each `facts/<patch>-<n>` GitHub Release contains two assets:
 
 - `repoe-facts-<patch>.zip` — deterministic archive with a root `manifest.json`
   (`repoe-release-input/v1`) pinning `facts/`, `crafting/`, `base-items/supplement/`,
-  `minions/supplement/`, `spectres/supplement/`, `passive-tree/{supplement,tree-descriptions,tree-reference}/`,
+  `characters/metadata/`, `minions/supplement/`, `spectres/supplement/`,
+  `passive-tree/{supplement,tree-descriptions,tree-reference}/`,
   `stat-descriptions/{supplement,item-descriptions}/`, `display-tables/{default,traditional-chinese}/`
   and each exporter's sibling `.export-receipt.json`.
 - `SHA256SUMS` — GNU `sha256sum` pin of `repoe-facts-<patch>.zip`.

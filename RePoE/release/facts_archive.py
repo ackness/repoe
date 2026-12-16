@@ -17,7 +17,7 @@ from RePoE.client.limits import (
     MAX_FACTS_METADATA_BYTES as MAX_METADATA_BYTES,
     MAX_FACTS_TABLES_BYTES as MAX_TABLES_BYTES,
 )
-from RePoE.native import crafting_facts, envelope, facts, item_inheritance, tables
+from RePoE.native import crafting_facts, envelope, facts, item_inheritance, metadata, tables
 from RePoE.release import inputs, publish
 from RePoE.release.pins import (
     ROOT,
@@ -92,14 +92,29 @@ JEWEL_TABLE_GROUPS = {
     ),
     "stat-descriptions/supplement": (*LEGACY_TABLE_GROUPS["stat-descriptions/supplement"], *tables.AFFINITY_TABLES),
 }
+GRANT_KILLSTREAK_TABLE_GROUPS = {
+    "passive-tree/supplement": (*JEWEL_TABLE_GROUPS["passive-tree/supplement"], "KillstreakThresholds"),
+    "stat-descriptions/supplement": (*JEWEL_TABLE_GROUPS["stat-descriptions/supplement"], "ModGrantedSkills"),
+}
 TABLE_GROUPS = {
     "minions/supplement": ("MonsterCategories",),
     "spectres/supplement": ("MonsterCategories",),
-    "passive-tree/supplement": (*JEWEL_TABLE_GROUPS["passive-tree/supplement"], "KillstreakThresholds"),
-    "stat-descriptions/supplement": (*JEWEL_TABLE_GROUPS["stat-descriptions/supplement"], "ModGrantedSkills"),
+    "passive-tree/supplement": (*GRANT_KILLSTREAK_TABLE_GROUPS["passive-tree/supplement"], "CurseTypes"),
+    "stat-descriptions/supplement": (
+        *GRANT_KILLSTREAK_TABLE_GROUPS["stat-descriptions/supplement"],
+        *tables.EXTRA_STAT_SUPPLEMENT_TABLES,
+    ),
     "display-tables/default": DISPLAY_TABLES,
     TRADITIONAL: DISPLAY_TABLES,
 }
+CHARACTER_METADATA_GROUP = "characters/metadata"
+CHARACTER_METADATA_ROOTS = ("Metadata/Characters/Character.ot",)
+SUPPLEMENT_GENERATIONS = (
+    (LEGACY_TABLE_GROUPS, False),
+    (JEWEL_TABLE_GROUPS, False),
+    (GRANT_KILLSTREAK_TABLE_GROUPS, False),
+    (TABLE_GROUPS, True),
+)
 DESCRIPTION_ROOTS = {
     "passive-tree/tree-descriptions": (
         *(f"Data/StatDescriptions/{name}_stat_descriptions.csd" for name in ("gem", "passive_skill", "skill")),
@@ -108,7 +123,7 @@ DESCRIPTION_ROOTS = {
     ),
     "stat-descriptions/item-descriptions": ("Data/StatDescriptions/passive_skill_aura_stat_descriptions.csd",),
 }
-GROUPS = {
+BASE_GROUPS = {
     "facts": ("repoe-native-facts/v4", "facts", FACT_PAYLOADS),
     "crafting": (crafting_facts.FORMAT, "crafting_facts", CRAFT_PAYLOADS),
     "base-items/supplement": (item_inheritance.FORMAT, "item_inheritance", {"inheritance.json"}),
@@ -120,6 +135,10 @@ GROUPS = {
         name: (tables.LOCALIZED_FORMAT if name == TRADITIONAL else tables.FORMAT, "tables", {"tables.json"})
         for name in TABLE_GROUPS
     },
+}
+GROUPS = {
+    **BASE_GROUPS,
+    CHARACTER_METADATA_GROUP: (metadata.FORMAT, "metadata", {"metadata.json"}),
 }
 DISPLAY_GROUPS = frozenset({"display-tables/default", TRADITIONAL})
 LEGACY_MEMBERS = frozenset(
@@ -339,7 +358,7 @@ def _verify_tables(archive, directory, manifest, selected):
     prefix = "Data/Balance/Traditional Chinese/" if chinese else "Data/Balance/"
     names = TABLE_GROUPS[directory]
     # Historical inputs and published packages have exact, smaller inventories.
-    for generation in (LEGACY_TABLE_GROUPS, JEWEL_TABLE_GROUPS):
+    for generation in (LEGACY_TABLE_GROUPS, JEWEL_TABLE_GROUPS, GRANT_KILLSTREAK_TABLE_GROUPS):
         legacy = generation.get(directory)
         if legacy and set(selected["resources"]) == {f"{prefix}{name}.datc64" for name in legacy}:
             names = legacy
@@ -399,6 +418,28 @@ def _verify_group(archive, pins, directory, target):
                 and set(roots) <= resources
                 and all(name.startswith("Data/StatDescriptions/") and name.endswith(".csd") for name in resources),
                 f"{directory}: description roots or resource inventory mismatch",
+            )
+        elif directory == CHARACTER_METADATA_GROUP:
+            require(
+                roots == list(CHARACTER_METADATA_ROOTS)
+                and set(roots) <= resources
+                and all(name.startswith("Metadata/") and name.endswith(".ot") for name in resources),
+                f"{directory}: character metadata roots or resource inventory mismatch",
+            )
+            document = _object(
+                _read(archive, f"{directory}/metadata.json", MAX_METADATA_BYTES), f"{directory}/metadata.json"
+            )
+            files = document.get("files")
+            summary = manifest.get("summary")
+            require(
+                document.get("format") == metadata.ARCHIVE_FORMAT
+                and document.get("roots") == list(CHARACTER_METADATA_ROOTS)
+                and isinstance(files, dict)
+                and set(files) == resources
+                and isinstance(summary, dict)
+                and summary.get("files") == len(files)
+                and all(isinstance(files[path], dict) and files[path].get("path") == path for path in resources),
+                f"{directory}: metadata payload identity mismatch",
             )
         else:
             require(
@@ -462,16 +503,21 @@ def validate_facts(archive, target):
     _release_manifest(manifest, "facts", target)
     tree = _tree_reference(patch)
     pins = manifest["files"]
-    _inventory(set(pins), _members(GROUPS) | {tree[0]}, "facts package")
+    meta_prefix = f"{CHARACTER_METADATA_GROUP}/"
+    meta_receipt = export_receipt.receipt_name(CHARACTER_METADATA_GROUP)
+    has_char_meta = any(name.startswith(meta_prefix) or name == meta_receipt for name in pins)
+    expected_groups = GROUPS if has_char_meta else BASE_GROUPS
+    _inventory(set(pins), _members(expected_groups) | {tree[0]}, "facts package")
     _verify_tree(pins, tree)
     _verify_members(archive, pins)
-    groups = {name: _verify_group(archive, pins, name, target) for name in GROUPS}
+    groups = {name: _verify_group(archive, pins, name, target) for name in expected_groups}
     require(
         any(
-            all(set(groups[name][1]["summary"]["tables"]) == set(generation[name]) for name in JEWEL_TABLE_GROUPS)
-            for generation in (LEGACY_TABLE_GROUPS, JEWEL_TABLE_GROUPS, TABLE_GROUPS)
+            has_char_meta == expects_char_meta
+            and all(set(groups[name][1]["summary"]["tables"]) == set(generation[name]) for name in JEWEL_TABLE_GROUPS)
+            for generation, expects_char_meta in SUPPLEMENT_GENERATIONS
         ),
-        "Tree and stat supplement inventories differ in generation",
+        "Tree, stat supplement and character metadata inventories differ in generation",
     )
     _verify_display(groups["display-tables/default"][1], groups[TRADITIONAL][1])
     _verify_crafting(groups["crafting"][1], *groups["facts"][:2])
@@ -581,7 +627,7 @@ def extract_inputs(source_spec, patch, work, stage_tree, target, *, repo=ROOT):
             _release_manifest(manifests[kind], kind, target)
 
         tree = _tree_reference(target["game_patch"])
-        ordinary_groups = GROUPS.keys() - DISPLAY_GROUPS - {"crafting"}
+        ordinary_groups = BASE_GROUPS.keys() - DISPLAY_GROUPS - {"crafting"}
         ordinary_members = _members(ordinary_groups) | {tree[0]}
         display_members = _members(DISPLAY_GROUPS)
         ordinary, intl_text, crafting = (manifests[name]["files"] for name in ("ordinary", "intl_text", "crafting"))

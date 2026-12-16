@@ -36,6 +36,7 @@ from RePoE.native import (
     descriptions,
     facts,
     item_inheritance,
+    metadata,
     schema_candidate,
     tables,
     validate,
@@ -72,6 +73,8 @@ SUPPLEMENTS = tuple(
 )
 TREE_CSD_ROOTS = facts_archive.DESCRIPTION_ROOTS["passive-tree/tree-descriptions"]
 ITEM_CSD_ROOTS = facts_archive.DESCRIPTION_ROOTS["stat-descriptions/item-descriptions"]
+CHARACTER_METADATA_GROUP = facts_archive.CHARACTER_METADATA_GROUP
+CHARACTER_METADATA_ROOTS = facts_archive.CHARACTER_METADATA_ROOTS
 
 DECODER_PINS = {
     "repository": "https://github.com/repoe-fork/pypoe",
@@ -100,6 +103,7 @@ def static_resource_paths():
     paths.append(facts.PSG)
     paths.extend(f"Data/Balance/Traditional Chinese/{name}.datc64" for name in sorted(DISPLAY_TABLES))
     paths.extend(sorted(set(TREE_CSD_ROOTS) | set(ITEM_CSD_ROOTS)))
+    paths.extend(sorted(CHARACTER_METADATA_ROOTS))
     return paths
 
 
@@ -254,6 +258,31 @@ def _discover_item_inheritance_closure(fetch_fn, raw_store):
     return it_roots, sorted(parsed)
 
 
+def _discover_metadata_closure(fetch_fn, raw_store, roots=CHARACTER_METADATA_ROOTS):
+    """Discover all ``.ot`` files reachable from ``roots`` via literal ``extends``."""
+    parsed = {}
+    pending = list(roots)
+    while pending:
+        require(len(parsed.keys() | set(pending)) <= metadata.MAX_FILES, "Metadata closure exceeded maximum file count")
+        missing = [p for p in pending if p not in raw_store]
+        if missing:
+            for path, (raw, meta) in fetch_fn(missing).items():
+                raw_store[path] = (raw, meta)
+        next_wave = set()
+        for path in pending:
+            if path in parsed:
+                continue
+            raw, _ = raw_store[path]
+            doc = metadata.parse_metadata(path, raw)
+            parsed[path] = doc
+            parent = doc["extends"][0]["target"]
+            if parent is not None and parent not in parsed:
+                next_wave.add(parent)
+        pending = sorted(next_wave)
+    metadata.validate_closure(parsed, roots)
+    return list(roots), sorted(parsed)
+
+
 def _write_raw_tree(raw_root, raw_store):
     for rel_path, (raw, _) in sorted(raw_store.items()):
         relative(rel_path)
@@ -273,6 +302,7 @@ def _build_unified_source_lock(
     it_paths,
     tree_csd_paths,
     item_csd_paths,
+    character_metadata_paths=CHARACTER_METADATA_ROOTS,
 ):
     """Construct one schema_version=1 source lock shared across all exports of a patch."""
     acquisition = {"status": "unreviewed-acquisition-draft", "evidence": evidence}
@@ -302,6 +332,7 @@ def _build_unified_source_lock(
     sources_map = {
         "facts": entry(facts_paths, include_decoder=True, profile=FACTS_PROFILE),
         "item-inheritance": entry(it_paths, roots=it_roots),
+        "characters-metadata": entry(character_metadata_paths, roots=list(CHARACTER_METADATA_ROOTS)),
         "tree-descriptions": entry(tree_csd_paths, roots=list(TREE_CSD_ROOTS)),
         "item-descriptions": entry(item_csd_paths, roots=list(ITEM_CSD_ROOTS)),
         "display-tables-default": entry(
@@ -329,7 +360,11 @@ def _build_unified_source_lock(
 
 def _summarize_stage(stage_tree, spec, receipts, *, target, backend, details):
     """Build ``facts-summary.json`` recording key sub-manifest digests and archive pins."""
-    sub_manifests = {group: file_pin(stage_tree / group / "manifest.json") for group in facts_archive.GROUPS}
+    sub_manifests = {
+        group: file_pin(stage_tree / group / "manifest.json")
+        for group in facts_archive.GROUPS
+        if (stage_tree / group / "manifest.json").is_file()
+    }
     return {
         "schema": SUMMARY_SCHEMA,
         "target": target,
@@ -431,6 +466,10 @@ def extract_with_fetcher(
         it_roots, it_paths = _discover_item_inheritance_closure(fetcher.fetch, raw_store)
         log(f"item inheritance closure: {len(it_roots)} roots -> {len(it_paths)} .it files")
 
+        log("discovering character metadata .ot closure")
+        char_ot_roots, char_ot_paths = _discover_metadata_closure(fetcher.fetch, raw_store)
+        log(f"character metadata closure: {len(char_ot_roots)} roots -> {len(char_ot_paths)} .ot files")
+
         _write_raw_tree(raw_root, raw_store)
         lock_doc = _build_unified_source_lock(
             patch,
@@ -442,6 +481,7 @@ def extract_with_fetcher(
             it_paths=it_paths,
             tree_csd_paths=tree_csd_paths,
             item_csd_paths=item_csd_paths,
+            character_metadata_paths=char_ot_paths,
         )
         lock_bytes = encoded(lock_doc)
         lock_path = work / "source-lock.json"
@@ -494,10 +534,20 @@ def extract_with_fetcher(
                 rehearsal=rehearsal,
             )
 
+            log("exporting character metadata")
+            metadata.create_candidate(
+                source_lock=lock_path,
+                source="characters-metadata",
+                raw=raw_root,
+                out=stage_tree / CHARACTER_METADATA_GROUP,
+                expected_source_lock_sha256=lock_sha,
+                rehearsal=rehearsal,
+            )
+
             # The core decoder has already verified these DAT row counts against the framing.
             core_rows = {
                 name: int.from_bytes(raw_store[f"Data/Balance/{name}.datc64"][0][:4], "little")
-                for name in ("Stats", "Tags", "PassiveSkills", "Mods", "MonsterVarieties")
+                for name in ("ActionTypes", "Stats", "Tags", "PassiveSkills", "Mods", "MonsterVarieties")
             }
             for dest, source_key, _ in SUPPLEMENTS:
                 log(f"exporting {dest}")
@@ -570,6 +620,8 @@ def extract_with_fetcher(
             "closures": {
                 "item_inheritance_roots": len(it_roots),
                 "item_inheritance_files": len(it_paths),
+                "character_metadata_roots": len(char_ot_roots),
+                "character_metadata_files": len(char_ot_paths),
                 "tree_csd_files": len(tree_csd_paths),
                 "item_csd_files": len(item_csd_paths),
             },

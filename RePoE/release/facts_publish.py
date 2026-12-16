@@ -90,7 +90,11 @@ def verify_facts_directory(directory):
         require(
             spec.get("expanded_bytes") == sum(i.file_size for i in archive.infolist()), "Summary expanded size mismatch"
         )
-        expected_sub = {g: receipts[export_receipt.receipt_name(g)]["manifest"] for g in facts_archive.GROUPS}
+        expected_sub = {
+            g: receipts[export_receipt.receipt_name(g)]["manifest"]
+            for g in facts_archive.GROUPS
+            if export_receipt.receipt_name(g) in receipts
+        }
         require(summary.get("sub_manifests") == expected_sub, "Summary sub-manifest pins differ from archive")
         require(
             spec.get("manifest") == pin(archive.read("manifest.json")),
