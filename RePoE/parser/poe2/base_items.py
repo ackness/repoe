@@ -15,7 +15,7 @@ from RePoE.parser.util import (
 )
 
 
-def _create_default_dict(relation: DatReader, col="BaseItemTypesKey") -> Dict:
+def _create_default_dict(relation: DatReader, col="BaseItemType") -> Dict:
     d = {row[col]["Id"]: row for row in relation if row[col]}
     return defaultdict(lambda: None, d)
 
@@ -70,18 +70,6 @@ def _convert_flask_properties(flask_row: Optional[DatRecord], properties: Dict[s
     _add_if_greater_zero(flask_row["RecoveryTime"], "duration", properties)
 
 
-def _convert_flask_buff(flask_row: Optional[DatRecord], item_object: Dict[str, Any]) -> None:
-    if flask_row is None or flask_row["BuffDefinitionsKey"] is None:
-        return None
-    stats_values = zip(flask_row["BuffDefinitionsKey"]["StatsKeys"], flask_row["BuffStatValues"])
-    item_object["grants_buff"] = {
-        "id": flask_row["BuffDefinitionsKey"]["Id"],
-        "stats": {},
-    }
-    for stat, value in stats_values:
-        item_object["grants_buff"]["stats"][stat["Id"]] = value
-
-
 def _convert_flask_charge_properties(flask_row: Optional[DatRecord], properties: Dict[str, Any]) -> None:
     if flask_row is None:
         return
@@ -92,7 +80,7 @@ def _convert_flask_charge_properties(flask_row: Optional[DatRecord], properties:
 def _convert_weapon_properties(weapon_row: Optional[DatRecord], properties: Dict[str, Any]) -> None:
     if weapon_row is None:
         return
-    properties["critical_strike_chance"] = weapon_row["Critical"]
+    properties["critical_strike_chance"] = weapon_row["CritChance"]
     properties["attack_time"] = weapon_row["Speed"]
     properties["physical_damage_min"] = weapon_row["DamageMin"]
     properties["physical_damage_max"] = weapon_row["DamageMax"]
@@ -104,8 +92,8 @@ def _convert_currency_properties(currency_row: Optional[DatRecord], properties: 
         return
     properties["stack_size"] = currency_row["StackSize"]
     properties["directions"] = currency_row["Directions"]
-    if currency_row["FullStack_BaseItemTypesKey"]:
-        properties["full_stack_turns_into"] = currency_row["FullStack_BaseItemTypesKey"]["Id"]
+    if currency_row["FullStack_BaseItemType"]:
+        properties["full_stack_turns_into"] = currency_row["FullStack_BaseItemType"]["Id"]
     properties["description"] = currency_row["Description"]
     properties["stack_size_currency_tab"] = currency_row["CurrencyTab_StackSize"]
 
@@ -137,13 +125,11 @@ def _convert_inherent_skills(item_id: str, skills_dict: Dict[str, List[str]], it
 class base_items(Parser_Module):
     def write(self) -> None:
         relational_reader = self.relational_reader
-        attribute_requirements = _create_default_dict(
-            relational_reader["AttributeRequirements.dat64"], col="BaseItemType"
-        )
+        attribute_requirements = _create_default_dict(relational_reader["AttributeRequirements.dat64"])
         armour_types = _create_default_dict(relational_reader["ArmourTypes.dat64"])
         shield_types = _create_default_dict(relational_reader["ShieldTypes.dat64"])
         flask_types = _create_default_dict(relational_reader["Flasks.dat64"])
-        flask_charges = _create_default_dict(relational_reader["ComponentCharges.dat64"])
+        flask_charges = _create_default_dict(relational_reader["ComponentCharges.dat64"], col="BaseItemTypesKey")
         weapon_types = _create_default_dict(relational_reader["WeaponTypes.dat64"])
         currency_type = _create_default_dict(relational_reader["CurrencyItems.dat64"])
         item_skills = _create_skills_dict(relational_reader, col="BaseItemType")
@@ -177,8 +163,8 @@ class base_items(Parser_Module):
                 "inventory_width": item["Width"],
                 "inventory_height": item["Height"],
                 "drop_level": item["DropLevel"],
-                "implicits": [mod["Id"] for mod in item["Implicit_ModsKeys"]],
-                "tags": [tag["Id"] for tag in item["TagsKeys"]] + inherited_tags,
+                "implicits": [mod["Id"] for mod in item["Implicit_Mods"]],
+                "tags": [tag["Id"] for tag in item["Tags"]] + inherited_tags,
                 "visual_identity": {
                     "id": visual_identity["Id"],
                     "dds_file": dds_file,
@@ -195,7 +181,6 @@ class base_items(Parser_Module):
                     else "undefined"
                 ),
             }
-            _convert_flask_buff(flask_types[item_id], result)
             _convert_inherent_skills(item_id, item_skills, result)
             root[item_id] = result
             if item_class:
