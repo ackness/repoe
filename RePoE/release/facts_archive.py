@@ -79,9 +79,7 @@ LEGACY_TABLE_GROUPS = {
         "UniqueMagesLegacy",
     ),
 }
-TABLE_GROUPS = {
-    "minions/supplement": ("MonsterCategories",),
-    "spectres/supplement": ("MonsterCategories",),
+JEWEL_TABLE_GROUPS = {
     "passive-tree/supplement": (
         *LEGACY_TABLE_GROUPS["passive-tree/supplement"],
         "AlternateTreeVersions",
@@ -93,6 +91,12 @@ TABLE_GROUPS = {
         "PassiveJewelSlots",
     ),
     "stat-descriptions/supplement": (*LEGACY_TABLE_GROUPS["stat-descriptions/supplement"], *tables.AFFINITY_TABLES),
+}
+TABLE_GROUPS = {
+    "minions/supplement": ("MonsterCategories",),
+    "spectres/supplement": ("MonsterCategories",),
+    "passive-tree/supplement": (*JEWEL_TABLE_GROUPS["passive-tree/supplement"], "KillstreakThresholds"),
+    "stat-descriptions/supplement": (*JEWEL_TABLE_GROUPS["stat-descriptions/supplement"], "ModGrantedSkills"),
     "display-tables/default": DISPLAY_TABLES,
     TRADITIONAL: DISPLAY_TABLES,
 }
@@ -335,9 +339,11 @@ def _verify_tables(archive, directory, manifest, selected):
     prefix = "Data/Balance/Traditional Chinese/" if chinese else "Data/Balance/"
     names = TABLE_GROUPS[directory]
     # Historical inputs and published packages have exact, smaller inventories.
-    legacy = LEGACY_TABLE_GROUPS.get(directory)
-    if legacy and set(selected["resources"]) == {f"{prefix}{name}.datc64" for name in legacy}:
-        names = legacy
+    for generation in (LEGACY_TABLE_GROUPS, JEWEL_TABLE_GROUPS):
+        legacy = generation.get(directory)
+        if legacy and set(selected["resources"]) == {f"{prefix}{name}.datc64" for name in legacy}:
+            names = legacy
+            break
     paths = {name: f"{prefix}{name}.datc64" for name in names}
     require(
         set(selected["resources"]) == set(paths.values())
@@ -461,9 +467,11 @@ def validate_facts(archive, target):
     _verify_members(archive, pins)
     groups = {name: _verify_group(archive, pins, name, target) for name in GROUPS}
     require(
-        ("AlternateTreeVersions" in groups["passive-tree/supplement"][1]["summary"]["tables"])
-        == ("Affinities" in groups["stat-descriptions/supplement"][1]["summary"]["tables"]),
-        "Jewel supplement inventories differ in generation",
+        any(
+            all(set(groups[name][1]["summary"]["tables"]) == set(generation[name]) for name in JEWEL_TABLE_GROUPS)
+            for generation in (LEGACY_TABLE_GROUPS, JEWEL_TABLE_GROUPS, TABLE_GROUPS)
+        ),
+        "Tree and stat supplement inventories differ in generation",
     )
     _verify_display(groups["display-tables/default"][1], groups[TRADITIONAL][1])
     _verify_crafting(groups["crafting"][1], *groups["facts"][:2])

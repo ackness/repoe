@@ -497,7 +497,7 @@ def extract_with_fetcher(
             # The core decoder has already verified these DAT row counts against the framing.
             core_rows = {
                 name: int.from_bytes(raw_store[f"Data/Balance/{name}.datc64"][0][:4], "little")
-                for name in ("Stats", "Tags", "PassiveSkills")
+                for name in ("Stats", "Tags", "PassiveSkills", "Mods", "MonsterVarieties")
             }
             for dest, source_key, _ in SUPPLEMENTS:
                 log(f"exporting {dest}")

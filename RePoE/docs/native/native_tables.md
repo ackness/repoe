@@ -65,6 +65,35 @@ and passive references. `PassiveJewelRadii` retains client units and
 do not provide a seed-to-node lookup. Consumers should keep
 `seed_tables=unavailable`. No seed outcomes are generated.
 
+## Mod grants and Killstreak thresholds
+
+`stat-descriptions/supplement` includes `ModGrantedSkills`. Each row links
+`Mod` to a core Mods row and `Skill` to a SkillGems row in the same supplement.
+Follow `SkillGems.GemEffects` and `GemEffects.GrantedEffect` in the matching
+facts package. For example, on 1.0.0.4.3, `UniqueWerewolfPackSkill1` grants
+the skill leading to `WerewolfPackPlayer` even though the mod's
+`GrantedEffectsPerLevel` list is empty. The grant establishes no link to a
+specific monster variety.
+
+`passive-tree/supplement` includes `KillstreakThresholds`. The exporter
+checks that `Kills` increases from a positive value and that each row has
+equal-length `Stats` and `StatValues` arrays. Keep those arrays in source
+order. The unnamed BuffTemplates array is exposed as `Keys0`. At 60 in
+1.0.0.4.3, both stat arrays are empty and the template reference leads to
+`ReapersTouchKillstreak`, then to the `reapers_touch` buff definition.
+
+Two 1.0.0.4.3 client descriptions disagree with numeric data. The package
+preserves the DAT values verbatim. Consumers should document any assumptions
+they use to interpret these differences.
+
+| Subject | Exported numeric fact | Client description observed in KeywordPopups |
+| --- | --- | --- |
+| Killstreak at 100 | `KillstreakThresholds.StatValues` contains 10 for opening-hit life recovery | `Killstreak` describes 5 life |
+| Reaper's Touch expiry | `GameConstants.ReapersTouchDuration` has Value 6 and Divisor 1 | `ReapersTouch` describes 10 seconds without a gain |
+
+The exact runtime use of the duration constant is unverified. KeywordPopups
+was inspected separately and is outside the facts archive.
+
 ## Localized physical tables
 
 Use `--language "Traditional Chinese"` (or `"Simplified Chinese"`) with an entry

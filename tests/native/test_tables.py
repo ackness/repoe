@@ -254,6 +254,57 @@ class SelectedTablesTests(unittest.TestCase):
         skill = tables["AlternatePassiveSkills"]["rows"][0]["values"]
         self.assertEqual((skill["SpawnWeight"], skill["Stat1Min"], skill["Stat1Max"]), (0, -2, -1))
 
+    def test_mod_grants_require_both_endpoints_and_resolve_local_and_core_rows(self):
+        self.source["resources"] = {}
+        self.set_table("SkillGems", [{}])
+        for grant, error in (
+            ({"Mod": None, "Skill": 0}, "missing mod or skill"),
+            ({"Mod": 0, "Skill": None}, "missing mod or skill"),
+            ({"Mod": 1, "Skill": 0}, "Unresolved core reference"),
+            ({"Mod": 0, "Skill": 1}, "Unresolved selected reference"),
+        ):
+            self.set_table("ModGrantedSkills", [grant])
+            with self.subTest(grant=grant), self.assertRaisesRegex(ValueError, error):
+                self.create(external_rows={"Mods": 1})
+        self.set_table("ModGrantedSkills", [{"Mod": 0, "Skill": 0}])
+        self.create(external_rows={"Mods": 1})
+        tables = json.loads((self.root / "candidate/tables.json").read_bytes())
+        self.assertEqual(tables["ModGrantedSkills"]["rows"][0]["values"], {"Mod": 0, "Skill": 0})
+
+    def test_killstreak_preserves_buff_only_and_ordered_stat_rewards(self):
+        self.source["resources"] = {}
+        self.set_table("BuffTemplates", [{"Id": "ReapersTouchKillstreak", "Unknown1": 20}])
+        self.set_table(
+            "KillstreakThresholds",
+            [
+                {"Kills": 60, "Keys0": [0]},
+                {"Kills": 100, "Stats": [1], "StatValues": [10]},
+                {"Kills": 600, "Stats": [2, 0, 3], "StatValues": [1, 5, 40]},
+            ],
+        )
+        self.create(external_rows={"Stats": 4})
+        tables = json.loads((self.root / "candidate/tables.json").read_bytes())
+        rewards = [row["values"] for row in tables["KillstreakThresholds"]["rows"]]
+        self.assertEqual([r["Kills"] for r in rewards], [60, 100, 600])
+        self.assertEqual([r["Keys0"] for r in rewards], [[0], [], []])
+        self.assertEqual([r["Stats"] for r in rewards], [[], [1], [2, 0, 3]])
+        self.assertEqual([r["StatValues"] for r in rewards], [[], [10], [1, 5, 40]])
+        self.assertEqual(tables["BuffTemplates"]["rows"][0]["values"]["Unknown1"], 20)
+
+    def test_killstreak_rejects_bad_thresholds_pairs_and_references(self):
+        self.source["resources"] = {}
+        self.set_table("BuffTemplates", [{"Id": "reward"}])
+        for reward, error in (
+            ({"Kills": 25}, "increasing positive thresholds"),
+            ({"Kills": 20}, "increasing positive thresholds"),
+            ({"Kills": 60, "Stats": [0]}, "unequal stat/value arrays"),
+            ({"Kills": 60, "Keys0": [1]}, "Unresolved selected reference"),
+            ({"Kills": 60, "MonsterVarietiesKey": 1}, "Unresolved core reference"),
+        ):
+            self.set_table("KillstreakThresholds", [{"Kills": 25, "StatValues": [15], "Stats": [0]}, reward])
+            with self.subTest(reward=reward), self.assertRaisesRegex(ValueError, error):
+                self.create(external_rows={"Stats": 1, "MonsterVarieties": 1})
+
     def test_raw_tamper_pin_or_schema_failure_writes_nothing(self):
         resource = self.raw / "Data/Balance/ModEffectStats.datc64"
         raw = resource.read_bytes()
