@@ -103,9 +103,9 @@ Which paths are upstream, where new code goes and which files must keep their by
 | Topic | Documentation |
 | --- | --- |
 | Facts release pipeline | [Facts extraction and publication](RePoE/docs/release/facts-pipeline.md) and [RELEASING.md](RELEASING.md) |
-| Client acquisition and patch observation | [Sources](RePoE/docs/client/client-sources.md), [version](RePoE/docs/client/client-version.md), [drafts](RePoE/docs/client/client-source-draft.md), [lookup](RePoE/docs/client/client-index.md), [verification](RePoE/docs/client/source-rebinding.md), [capture](RePoE/docs/client/client-capture.md) |
+| Client acquisition and patch observation | [Sources](RePoE/docs/client/client-sources.md), [version](RePoE/docs/client/client-version.md), [drafts](RePoE/docs/client/client-source-draft.md), [lookup](RePoE/docs/client/client-index.md), [verification](RePoE/docs/client/source-rebinding.md), [capture](RePoE/docs/client/client-capture.md), [trade catalog](RePoE/docs/client/client-trade-catalog.md) |
 | Native skills and gems | [Base facts](RePoE/docs/native/native_facts.md), [core skills](RePoE/docs/native/native_core_skills.md), [gem constraints](RePoE/docs/native/native_gems.md) |
-| Items, actors and crafting | [Item/actor facts](RePoE/docs/native/native_items_actors.md), [item inheritance](RePoE/docs/native/native_item_inheritance.md), [player context](RePoE/docs/native/native_player_context.md), [crafting facts](RePoE/docs/native/native_crafting_facts.md) |
+| Items, actors and crafting | [Item/actor facts](RePoE/docs/native/native_items_actors.md), [item inheritance](RePoE/docs/native/native_item_inheritance.md), [player context](RePoE/docs/native/native_player_context.md), [crafting facts](RePoE/docs/native/native_crafting_facts.md), [trade catalog export](RePoE/docs/native/native_trade_catalog.md) |
 | Descriptions and languages | [CSD branches](RePoE/docs/native/native_descriptions.md), [supplemental/localized tables](RePoE/docs/native/native_tables.md), [description relationships](RePoE/docs/native/description_relations.md) |
 | Legacy JSON formats | [Stats](RePoE/docs/stats.md), [mods](RePoE/docs/mods.md), [items](RePoE/docs/base_items.md), [gems](RePoE/docs/gems.md), [augments](RePoE/docs/augments.md), and [other domain files](RePoE/docs/README.md#legacy-json-formats-repoeparser) |
 

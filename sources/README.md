@@ -27,6 +27,15 @@ locations and raw pins directly through `facts:extract`
 ([release procedure](../RELEASING.md#a-new-game-patch)).
 The published 0.5.5.5 text locks and `sources.lock.json` keep their original bytes.
 
+Standalone fixed observations of the official international PoE2 trade API
+(`/api/trade2/data/items` and `/api/trade2/data/stats`) are recorded separately
+in [`trade-catalog-receipt.json`](trade-catalog-receipt.json)
+(`repoe-trade-catalog-snapshot/v1`, produced by `mise run client:trade`; see
+[client-trade-catalog](../RePoE/docs/client/client-trade-catalog.md)). Trade
+responses carry `game_patch: null` and stay outside `sources.lock.json` and
+`facts/<patch>-<n>` archives; raw downloaded JSON bodies stay in gitignored
+`.cache/` directories.
+
 ## Relocation provenance
 
 Relocated on 2026-11-03 from `ackness/pobr` `pipeline/imports/sources.lock.json`

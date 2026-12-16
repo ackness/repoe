@@ -36,6 +36,7 @@ FORMATS = frozenset(
         "repoe-item-inheritance/v1",
         "repoe-native-metadata/v1",
         "repoe-native-player-context/v1",
+        "repoe-trade-catalog/v1",
     }
 )
 # The frozen pre-receipt source envelope carried by the historical ordinary input package.
