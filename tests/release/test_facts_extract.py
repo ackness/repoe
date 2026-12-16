@@ -89,7 +89,7 @@ class ExtractionTest(unittest.TestCase):
             )
         fetch.assert_called_once_with([shared])
 
-    def test_jewel_tables_are_pinned_in_their_english_supplements(self):
+    def test_jewel_grant_and_killstreak_tables_are_pinned_in_their_english_supplements(self):
         paths = extract.static_resource_paths()
         lock = extract._build_unified_source_lock(
             PATCH,
@@ -103,7 +103,10 @@ class ExtractionTest(unittest.TestCase):
             item_csd_paths=[],
         )
         for source, names in (
-            ("stat-descriptions-supplement", ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities")),
+            (
+                "stat-descriptions-supplement",
+                ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities", "ModGrantedSkills"),
+            ),
             (
                 "passive-tree-supplement",
                 (
@@ -114,6 +117,7 @@ class ExtractionTest(unittest.TestCase):
                     "AlternateTreeExtraPassiveOverridesFromJewelStats",
                     "PassiveJewelRadii",
                     "PassiveJewelSlots",
+                    "KillstreakThresholds",
                 ),
             ),
         ):

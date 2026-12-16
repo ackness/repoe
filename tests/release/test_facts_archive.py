@@ -242,25 +242,41 @@ class FactsArchiveTest(unittest.TestCase):
         extracted = {path.relative_to(self.stage).as_posix(): path.read_bytes() for path in self.stage.rglob("*.json")}
         self.assertEqual(extracted, files)
 
-    def test_jewel_supplements_accept_complete_legacy_inventories_only_as_a_pair(self):
+    def test_tree_and_stat_supplements_require_matching_generations(self):
         tree, stats = "passive-tree/supplement", "stat-descriptions/supplement"
         legacy = {key: facts_archive.LEGACY_TABLE_GROUPS[key] for key in (tree, stats)}
+        jewels = facts_archive.JEWEL_TABLE_GROUPS
+        current = facts_archive.TABLE_GROUPS
         self.assertEqual((len(legacy[tree]), len(legacy[stats])), (8, 9))
-        with mock.patch.dict(facts_archive.TABLE_GROUPS, legacy):
-            files = neutral_members()
-        with zip_buffer(release_members("facts", files)) as archive:
-            facts_archive.validate_facts(archive, TARGET)
-        self.write_inputs(historical_members(files))
-        self.extract()
+        self.assertEqual((len(jewels[tree]), len(jewels[stats])), (15, 13))
+        self.assertEqual(set(current[tree]) - set(jewels[tree]), {"KillstreakThresholds"})
+        self.assertEqual(set(current[stats]) - set(jewels[stats]), {"ModGrantedSkills"})
+        for tree_version in (legacy, jewels, current):
+            for stat_version in (legacy, jewels, current):
+                pair = {tree: tree_version[tree], stats: stat_version[stats]}
+                with self.subTest(tree=len(pair[tree]), stats=len(pair[stats])):
+                    with mock.patch.dict(facts_archive.TABLE_GROUPS, pair):
+                        files = neutral_members()
+                    if tree_version is stat_version:
+                        with zip_buffer(release_members("facts", files)) as archive:
+                            facts_archive.validate_facts(archive, TARGET)
+                    else:
+                        self.assert_invalid_facts(files, "inventories differ")
         for directory in legacy:
             with self.subTest(directory=directory):
-                with mock.patch.dict(facts_archive.TABLE_GROUPS, {directory: legacy[directory]}):
-                    mixed = neutral_members()
-                self.assert_invalid_facts(mixed, "inventories differ")
-                partial = facts_archive.TABLE_GROUPS[directory][:-1]
+                partial = jewels[directory][:-1]
                 with mock.patch.dict(facts_archive.TABLE_GROUPS, {directory: partial}):
                     incomplete = neutral_members()
                 self.assert_invalid_facts(incomplete, "table resource or language mismatch")
+
+    def test_historical_replay_accepts_original_supplements(self):
+        legacy = {name: facts_archive.LEGACY_TABLE_GROUPS[name] for name in facts_archive.JEWEL_TABLE_GROUPS}
+        with mock.patch.dict(facts_archive.TABLE_GROUPS, legacy):
+            files = neutral_members()
+        self.write_inputs(historical_members(files))
+        self.extract()
+        for directory in legacy:
+            self.assertEqual((self.stage / directory / "tables.json").read_bytes(), files[f"{directory}/tables.json"])
 
     def test_download_accepts_only_the_exact_inputs_tag(self):
         with mock.patch.object(facts_archive.subprocess, "run") as run:

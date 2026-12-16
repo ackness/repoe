@@ -22,10 +22,10 @@ Archive members (all pure client facts, no PoBR codec or policy files):
 | `crafting/` + `crafting.export-receipt.json` | `RePoE.native.crafting_facts` (7-table crafting projection) | PoBR `pobr-pack` |
 | `base-items/supplement/` + `.export-receipt.json` | `RePoE.native.item_inheritance` (dynamic `.it` closure from `BaseItemTypes.InheritsFrom`) | PoBR `pobr-pack` |
 | `minions/supplement/`, `spectres/supplement/` | `RePoE.native.tables` (`MonsterCategories`) | PoBR `pobr-pack` |
-| `passive-tree/supplement/` | `RePoE.native.tables` (8 tree/buff/gem lookups and 7 jewel tables) | PoBR `pobr-pack` |
+| `passive-tree/supplement/` | `RePoE.native.tables` (8 tree/buff/gem lookups, 7 jewel tables and `KillstreakThresholds`) | PoBR `pobr-pack` |
 | `passive-tree/tree-descriptions/` | `RePoE.native.descriptions` (dynamic CSD `include` closure from 8 tree roots) | PoBR `pobr-pack` |
 | `passive-tree/tree-reference/official-tree-<rev>.json` | Pinned GGG `poe2-skilltree-export` entry from `sources/sources.lock.json` | PoBR `pobr-pack` |
-| `stat-descriptions/supplement/` | `RePoE.native.tables` (9 stat-description lookups and 4 Affinity tables) | PoBR `pobr-pack` |
+| `stat-descriptions/supplement/` | `RePoE.native.tables` (9 stat-description lookups, 4 Affinity tables and `ModGrantedSkills`) | PoBR `pobr-pack` |
 | `stat-descriptions/item-descriptions/` | `RePoE.native.descriptions` (dynamic CSD `include` closure from aura root) | PoBR `pobr-pack` |
 | `display-tables/default/` | `RePoE.native.tables` (English `ActiveSkills`, `GemEffects`, `ItemClasses`, `MonsterVarieties`, plus `Ascendancy`, `BaseItemTypes`, `Characters` and `PassiveSkills` for current exports) | `poe2-zh-cn-stats` |
 | `display-tables/traditional-chinese/` | `RePoE.native.tables` (Traditional Chinese, same inventory and shared `source-lock.json` as the English tables) | `poe2-zh-cn-stats` |
@@ -34,11 +34,12 @@ Fresh captures share one `source-lock.json`. Historical replay preserves each
 export's original lock. In both paths the two display-table manifests must
 carry the same `source_lock_sha256`.
 
-The [jewel tables](../native/native_tables.md#jewel-tables) are in the English
-`tables.json` files. Fresh exports check references to the core Stats, Tags
-and PassiveSkills rows from the same acquisition. Historical archives with
-the original 8 and 9 tables remain readable. The verifier rejects incomplete
-additions and mixed generations of these two supplements.
+The [jewel tables](../native/native_tables.md#jewel-tables) and
+[mod grants and Killstreak thresholds](../native/native_tables.md#mod-grants-and-killstreak-thresholds)
+are in the English `tables.json` files. Fresh exports check references to the
+core Stats, Tags, PassiveSkills, Mods and MonsterVarieties rows from the same
+acquisition. The verifier accepts exact tree/stat supplement pairs of 8/9,
+15/13 and 16/14 tables. It rejects incomplete additions and mixed generations.
 
 ## Acquisition backends (`mise run facts:extract`)
 

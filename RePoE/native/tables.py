@@ -128,6 +128,17 @@ def _validate_affinities(tables):
             raise ValueError(f"AffinityTiers[{tier}]: invalid bonus count or incomplete key range")
 
 
+def _validate_killstreak(rows):
+    previous = 0
+    for row in rows:
+        values = row["values"]
+        if values["Kills"] <= previous:
+            raise ValueError(f"KillstreakThresholds[{row['_row']}]: expected increasing positive thresholds")
+        if len(values["Stats"]) != len(values["StatValues"]):
+            raise ValueError(f"KillstreakThresholds[{row['_row']}]: unequal stat/value arrays")
+        previous = values["Kills"]
+
+
 def _payloads(lock_bytes, selected, verified, source, language="English", *, external_rows=None):
     with pinned_pypoe() as tools:
         inputs, schema = schema_candidate._inputs(ROOT)
@@ -161,6 +172,12 @@ def _payloads(lock_bytes, selected, verified, source, language="English", *, ext
     references = _references(tables, external_rows)
     if all(name in tables for name in AFFINITY_TABLES):
         _validate_affinities(tables)
+    if "KillstreakThresholds" in tables:
+        _validate_killstreak(tables["KillstreakThresholds"]["rows"])
+    if "ModGrantedSkills" in tables:
+        for row in tables["ModGrantedSkills"]["rows"]:
+            if row["values"]["Mod"] is None or row["values"]["Skill"] is None:
+                raise ValueError(f"ModGrantedSkills[{row['_row']}]: missing mod or skill")
     payloads = {"tables.json": facts._json(tables), "source-lock.json": lock_bytes}
     manifest = {
         "format": FORMAT if language == "English" else LOCALIZED_FORMAT,
