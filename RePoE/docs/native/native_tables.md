@@ -40,6 +40,31 @@ The [export receipt](native_facts.md#export-receipt) is written beside the
 output directory; a dirty checkout is refused without `--rehearsal`.
 Existing candidates and all original native fact profiles remain unchanged.
 
+## Jewel tables
+
+The facts archive includes four tables in `stat-descriptions/supplement`.
+`AffinityStats.Stat` identifies a selection stat and `AffinityTier` points
+to `AffinityTiers`. The selection value is the one-based `Affinities.Key`
+within that tier. A complete selection checks one selector per tier,
+`AffinityCount` consecutive keys and `BonusCount` filled slots per option.
+Read `Stat1` through `Stat7` with the corresponding signed `Value1` through
+`Value7`. Keep duplicate stats in their original positions and preserve
+unused slots. `Affinities.AffinityType` points to `AffinityTypes`, whose
+`ItemCountStat` and `TrackingStat` reference Stats. Its `Tag` references the
+same Tags rows as `Mods.ImplicitTags`. The separate `Mods.Tags` list retains
+its original meaning. Equipment counting belongs to the consumer.
+
+The `passive-tree/supplement` tables `AlternateTreeVersions`,
+`AlternatePassiveSkills` and `AlternatePassiveAdditions` preserve candidate
+passives, weights (including zero), stat ranges and conqueror fields.
+`AlternateTreeExtraAdditionsFromJewelStats` and
+`AlternateTreeExtraPassiveOverridesFromJewelStats` carry the extra stat
+and passive references. `PassiveJewelRadii` retains client units and
+`PassiveJewelSlots.Slot` references a PassiveSkills row. Resolve its
+`PassiveSkillGraphId` to locate the socket on the graph. The client tables
+do not provide a seed-to-node lookup. Consumers should keep
+`seed_tables=unavailable`. No seed outcomes are generated.
+
 ## Localized physical tables
 
 Use `--language "Traditional Chinese"` (or `"Simplified Chinese"`) with an entry

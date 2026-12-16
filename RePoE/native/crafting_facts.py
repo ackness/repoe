@@ -25,9 +25,9 @@ TABLES = (
     "EssenceMods",
 )
 SCHEMA = {
-    "revision": "cd9f3ed980b70d7cab32573a6c07b1178e904437",
-    "sha256": "1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260",
-    "native_specification_sha256": "fc0b10e22e2c4d8042bfb194dddbd0a7035d9d9e4876338a3ca0a810160dee7d",
+    "revision": "36b7405d6d841c75913258cab0cc6a87aa6490d1",
+    "sha256": "9eb7c89338112707881c08b0ac6ec1009e261f015da023cb91d516991c31ee5f",
+    "native_specification_sha256": "8569084088415212e8f74bc742735b926d1cd8e12cdc57b12f97d9cacfec4ac2",
     "compatibility_views": 0,
 }
 PRODUCERS = ("RePoE/native/crafting_facts.py", "RePoE/native/envelope.py")

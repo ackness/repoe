@@ -2,10 +2,10 @@
   "schema_version": 1,
   "kind": "build-tool-schema-input",
   "repository": "https://github.com/poe-tool-dev/dat-schema",
-  "revision": "cd9f3ed980b70d7cab32573a6c07b1178e904437",
+  "revision": "36b7405d6d841c75913258cab0cc6a87aa6490d1",
   "upstream_file": "schema-poe2.min.json",
   "schema_format": 7,
-  "upstream_created_at": 1796986231,
+  "upstream_created_at": 1797388411,
   "generator": {
     "command": "npm ci --ignore-scripts && npm run generate",
     "node": "26.14.0",

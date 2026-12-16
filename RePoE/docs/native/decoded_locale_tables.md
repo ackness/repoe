@@ -20,10 +20,10 @@ Ascendancy19/165, BaseItemTypes36/365, ActiveSkills44/348, Mods81/693,
 Characters68/672, PassiveSkills76/500, ItemClasses28/150,
 AlternateQualityTypes6/66. Their layouts and original-column SHA-256 values are
 embedded in the memory decoder and regression checked against fixed schema
-`cd9f3ed980b70d7cab32573a6c07b1178e904437`, bytes SHA
-`1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260`.
+`36b7405d6d841c75913258cab0cc6a87aa6490d1`, bytes SHA
+`9eb7c89338112707881c08b0ac6ec1009e261f015da023cb91d516991c31ee5f`.
 The corresponding native specification SHA is
-`fc0b10e22e2c4d8042bfb194dddbd0a7035d9d9e4876338a3ca0a810160dee7d`.
+`8569084088415212e8f74bc742735b926d1cd8e12cdc57b12f97d9cacfec4ac2`.
 
 Every row, ordinal, physical column, unknown value, ordered array and null is
 preserved. Parsing is explicit UTF-16LE, bounded and pin-before-parse. Foreign

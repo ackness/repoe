@@ -242,6 +242,26 @@ class FactsArchiveTest(unittest.TestCase):
         extracted = {path.relative_to(self.stage).as_posix(): path.read_bytes() for path in self.stage.rglob("*.json")}
         self.assertEqual(extracted, files)
 
+    def test_jewel_supplements_accept_complete_legacy_inventories_only_as_a_pair(self):
+        tree, stats = "passive-tree/supplement", "stat-descriptions/supplement"
+        legacy = {key: facts_archive.LEGACY_TABLE_GROUPS[key] for key in (tree, stats)}
+        self.assertEqual((len(legacy[tree]), len(legacy[stats])), (8, 9))
+        with mock.patch.dict(facts_archive.TABLE_GROUPS, legacy):
+            files = neutral_members()
+        with zip_buffer(release_members("facts", files)) as archive:
+            facts_archive.validate_facts(archive, TARGET)
+        self.write_inputs(historical_members(files))
+        self.extract()
+        for directory in legacy:
+            with self.subTest(directory=directory):
+                with mock.patch.dict(facts_archive.TABLE_GROUPS, {directory: legacy[directory]}):
+                    mixed = neutral_members()
+                self.assert_invalid_facts(mixed, "inventories differ")
+                partial = facts_archive.TABLE_GROUPS[directory][:-1]
+                with mock.patch.dict(facts_archive.TABLE_GROUPS, {directory: partial}):
+                    incomplete = neutral_members()
+                self.assert_invalid_facts(incomplete, "table resource or language mismatch")
+
     def test_download_accepts_only_the_exact_inputs_tag(self):
         with mock.patch.object(facts_archive.subprocess, "run") as run:
             for tag in ("game/0.5.5.8-1", "inputs/0.5.5.9-1", "inputs/0.5.5.8-01", "inputs/0.5.5.8-1/extra"):

@@ -285,15 +285,20 @@ class NativeItemsActorsTests(NativeGemFixture):
         }
         self.assertEqual(first, second)
 
-    def test_mods_projection_accepts_renamed_is_unscalable_column(self):
+    def test_mods_projection_keeps_essence_only_and_unscalable_independent(self):
         self.create()
         tables = {path.stem: self.load(f"tables/{path.name}") for path in (self.out / "tables").glob("*.json")}
         current_items, _, _ = native_items.project(tables, facts._resolve)
+        current = current_items["mods"][0]
+        self.assertIsNone(current["essence_only_raw"])
+        self.assertIs(current["is_unscalable_raw"], tables["Mods"]["rows"][0]["values"]["IsUnscalable"])
         legacy = copy.deepcopy(tables)
         for row in legacy["Mods"]["rows"]:
             row["values"]["IsEssenceOnlyModifier"] = not row["values"].pop("IsUnscalable")
         legacy_items, _, _ = native_items.project(legacy, facts._resolve)
-        self.assertEqual(
-            legacy_items["mods"][0]["essence_only_raw"],
-            not current_items["mods"][0]["essence_only_raw"],
-        )
+        self.assertIs(legacy_items["mods"][0]["essence_only_raw"], not current["is_unscalable_raw"])
+        self.assertIsNone(legacy_items["mods"][0]["is_unscalable_raw"])
+        tables["Mods"]["rows"][0]["values"].update(IsEssenceOnlyModifier=False, IsUnscalable=True)
+        both, _, _ = native_items.project(tables, facts._resolve)
+        self.assertIs(both["mods"][0]["essence_only_raw"], False)
+        self.assertIs(both["mods"][0]["is_unscalable_raw"], True)

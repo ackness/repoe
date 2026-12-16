@@ -15,6 +15,7 @@ ROOT = schema_candidate.ROOT
 FORMAT = "repoe-native-tables/v1"
 LOCALIZED_FORMAT = "repoe-localized-tables/v1"
 LANGUAGES = ("English", "Simplified Chinese", "Traditional Chinese")
+AFFINITY_TABLES = ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities")
 
 
 def _inputs(source_lock, source, raw, expected_source_lock_sha256, language="English"):
@@ -56,7 +57,7 @@ def _inputs(source_lock, source, raw, expected_source_lock_sha256, language="Eng
     return lock_bytes, selected, verified, raw_root
 
 
-def _references(tables):
+def _references(tables, external_rows=None):
     """Check available physical targets; retain external dependencies explicitly."""
     external, checked = [], 0
     for name, table in tables.items():
@@ -83,12 +84,51 @@ def _references(tables):
                         if value >= len(tables[target]["rows"]):
                             raise ValueError(f"Unresolved selected reference: {name}/{row['_row']}/{field}")
                         checked += 1
+                    elif external_rows and target in external_rows and value >= external_rows[target]:
+                        raise ValueError(f"Unresolved core reference: {name}/{row['_row']}/{field} → {target}")
             if target not in tables:
                 external.append({"table": name, "field": field, "target": target, "nonnull_occurrences": occurrences})
     return {"checked_internal_references": checked, "external_references": external}
 
 
-def _payloads(lock_bytes, selected, verified, source, language="English"):
+def _validate_affinities(tables):
+    """Check the complete selector and reward inventory after physical references resolve."""
+    tiers = tables["AffinityTiers"]["rows"]
+    selectors = [row["values"] for row in tables["AffinityStats"]["rows"]]
+    stats = {row["Stat"] for row in selectors}
+    if (
+        not tiers
+        or len(selectors) != len(tiers)
+        or {row["AffinityTier"] for row in selectors} != set(range(len(tiers)))
+        or None in stats
+        or len(stats) != len(selectors)
+    ):
+        raise ValueError("AffinityStats: expected one unique selector per tier")
+    for row in tables["AffinityTypes"]["rows"]:
+        if any(row["values"][key] is None for key in ("Tag", "ItemCountStat", "TrackingStat")):
+            raise ValueError(f"AffinityTypes[{row['_row']}]: missing tag or counter reference")
+
+    keys = [set() for _ in tiers]
+    for row in tables["Affinities"]["rows"]:
+        values = row["values"]
+        tier, key = values["AffinityTier"], values["Key"]
+        if tier is None or values["AffinityType"] is None:
+            raise ValueError(f"Affinities[{row['_row']}]: missing tier or type")
+        limits = tiers[tier]["values"]
+        if not 1 <= key <= limits["AffinityCount"] or key in keys[tier]:
+            raise ValueError(f"Affinities[{row['_row']}]: invalid or duplicate tier key")
+        keys[tier].add(key)
+        for slot in range(1, 8):
+            filled = values[f"Stat{slot}"] is not None
+            if filled != (slot <= limits["BonusCount"]) or (not filled and values[f"Value{slot}"] != 0):
+                raise ValueError(f"Affinities[{row['_row']}]: invalid reward slot {slot}")
+    for tier, seen in enumerate(keys):
+        limits = tiers[tier]["values"]
+        if not 1 <= limits["BonusCount"] <= 7 or not seen or len(seen) != limits["AffinityCount"]:
+            raise ValueError(f"AffinityTiers[{tier}]: invalid bonus count or incomplete key range")
+
+
+def _payloads(lock_bytes, selected, verified, source, language="English", *, external_rows=None):
     with pinned_pypoe() as tools:
         inputs, schema = schema_candidate._inputs(ROOT)
         spec_raw, spec = schema_candidate._native_specification(schema)
@@ -118,6 +158,9 @@ def _payloads(lock_bytes, selected, verified, source, language="English"):
             ]
         },
     }
+    references = _references(tables, external_rows)
+    if all(name in tables for name in AFFINITY_TABLES):
+        _validate_affinities(tables)
     payloads = {"tables.json": facts._json(tables), "source-lock.json": lock_bytes}
     manifest = {
         "format": FORMAT if language == "English" else LOCALIZED_FORMAT,
@@ -147,7 +190,7 @@ def _payloads(lock_bytes, selected, verified, source, language="English"):
         "producer": producer,
         export_receipt.FIELD: export_receipt.SCHEMA,
         "row_key": facts.ROW_KEY,
-        "summary": {"tables": {name: len(table["rows"]) for name, table in tables.items()}, **_references(tables)},
+        "summary": {"tables": {name: len(table["rows"]) for name, table in tables.items()}, **references},
         "scope": "Selected physical DAT tables only. Preserve every field/order/null; no gameplay, localization or release-membership inference. External references require separately pinned inputs. Source status is not promoted.",
         "files": {name: {"bytes": len(raw), "sha256": envelope._sha(raw)} for name, raw in payloads.items()},
     }
@@ -159,7 +202,15 @@ def _payloads(lock_bytes, selected, verified, source, language="English"):
 
 
 def create_candidate(
-    *, source_lock, expected_source_lock_sha256, source, raw, out, language="English", rehearsal=False
+    *,
+    source_lock,
+    expected_source_lock_sha256,
+    source,
+    raw,
+    out,
+    language="English",
+    rehearsal=False,
+    external_rows=None,
 ):
     sys.dont_write_bytecode = True
     output = Path(out).absolute()
@@ -173,7 +224,7 @@ def create_candidate(
     lock_bytes, selected, verified, raw_root = _inputs(*args)
     if output.resolve().is_relative_to(raw_root):
         raise ValueError("Selected-table output cannot be inside raw input")
-    manifest, payloads = _payloads(lock_bytes, selected, verified, source, language)
+    manifest, payloads = _payloads(lock_bytes, selected, verified, source, language, external_rows=external_rows)
     if _inputs(*args)[:3] != (lock_bytes, selected, verified):
         raise ValueError("Selected raw inputs changed during decoding")
     for name, digest in manifest["producer"].items():
