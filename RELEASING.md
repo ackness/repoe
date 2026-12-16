@@ -15,7 +15,7 @@ Details of the archive layout and dynamic resource closures live in
 Trigger `.github/workflows/publish-facts.yml` (`Publish PoE2 facts`) on `master`:
 
 - `patch`: leave as `latest` (queries `patch.pathofexile2.com:13060`) or enter
-  an explicit numeric patch such as `0.5.5.10`.
+  an explicit numeric patch such as `1.0.0.4.3`.
 - `dry_run`: set `true` to extract, validate and inspect the release summary
   without tagging or publishing.
 - `new_sequence`: leave `false` normally; set `true` only if GGG silently
@@ -41,7 +41,7 @@ mise run facts:publish -- --patch latest --yes
 
 Other extraction backends supported by both `facts:extract` and `facts:publish`:
 
-- `--client-ggpk /path/to/PoE2 --patch 0.5.5.10` — read from a local game
+- `--client-ggpk /path/to/PoE2 --patch 1.0.0.4.3` — read from a local game
   install directory or `Content.ggpk` instead of the CDN.
 - `--from-inputs inputs/0.5.5.8-1 --patch 0.5.5.8` — reassemble a historical
   `inputs/<patch>-<n>` GitHub Release (or local directory) into the unified
@@ -84,6 +84,14 @@ Safety invariants enforced by `facts:publish`:
   at the next unfinished step. If the Release is already published with
   identical assets, the command exits 0 cleanly.
 
+Standalone PoE2 `trade2` catalog snapshots (`mise run client:trade` /
+`mise run trade:candidate`, tracked in `sources/trade-catalog-receipt.json`)
+are **not** included in `facts/<patch>-<n>` Releases or
+`sources/sources.lock.json`, because the official Cloudflare-fronted trade API
+carries no numeric `game_patch`
+([client-trade-catalog.md](RePoE/docs/client/client-trade-catalog.md),
+[native_trade_catalog.md](RePoE/docs/native/native_trade_catalog.md)).
+
 ## China client capture input
 
 Simplified Chinese (`zh-CN`) official display text comes from an owner-run
@@ -102,8 +110,8 @@ an earlier compatible China text release.
 3. Dry-run and publish on a clean `master` checkout:
 
 ```sh
-mise run china-text:publish -- --patch 0.5.5.10 --dir .cache/china-text-0.5.5.10
-mise run china-text:publish -- --patch 0.5.5.10 --dir .cache/china-text-0.5.5.10 --yes
+mise run china-text:publish -- --patch 1.0.0.4.3 --dir .cache/china-text-1.0.0.4.3
+mise run china-text:publish -- --patch 1.0.0.4.3 --dir .cache/china-text-1.0.0.4.3 --yes
 ```
 
 `china-text:publish` runs `RePoE.release.inputs.validate_china_text` and refuses
