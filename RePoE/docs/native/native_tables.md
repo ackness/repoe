@@ -94,6 +94,28 @@ they use to interpret these differences.
 The exact runtime use of the duration constant is unverified. KeywordPopups
 was inspected separately and is outside the facts archive.
 
+## Catalyst, unique catalogue and curse tables
+
+`stat-descriptions/supplement` includes six additional English tables:
+
+- `AlternateQualityTypes` and `ModEffectStats` provide quality-type definitions,
+  catalyst item links (`BaseItemTypes`), target `ItemClasses` and stat/tag
+  effect multipliers (`Stats` and `Tags` in core facts).
+- `UniqueStashLayout`, `UniqueStashTypes`, `Words` and `UniqueJewelLimits`
+  provide the client unique stash index, stash categories, word table and
+  unique jewel limits. Fresh exports verify `Words` parallel
+  `SpawnWeight_Tags`/`SpawnWeight_Values` arrays, unique non-empty
+  `UniqueStashTypes.Id`, required `UniqueStashLayout` word/type links (and
+  optional self-references), and positive `UniqueJewelLimits.Limit` entries.
+  `UniqueStashLayout.ItemVisualIdentityKey` remains an explicit external
+  reference. Client DAT tables do not contain server-side unique item affix
+  assembly (`Unique -> Base/Mods/Rolls/Variants`).
+
+`passive-tree/supplement` includes `CurseTypes`. Fresh exports check unique
+non-empty `Id` values, non-null `BuffDefinition` references into the same
+supplement's `BuffDefinitions`, and core `Stats` (`HexproofStat`) and
+`ActionTypes` (`ActionType`) bounds.
+
 ## Localized physical tables
 
 Use `--language "Traditional Chinese"` (or `"Simplified Chinese"`) with an entry

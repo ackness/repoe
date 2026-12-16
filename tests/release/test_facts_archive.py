@@ -64,7 +64,7 @@ def selected_source(paths, **metadata):
     }
 
 
-def selected_sources():
+def selected_sources(*, include_character_metadata=True):
     cases = {}
     for directory, table_names in facts_archive.TABLE_GROUPS.items():
         language = "Traditional Chinese" if directory == facts_archive.TRADITIONAL else "English"
@@ -78,12 +78,15 @@ def selected_sources():
         cases[directory] = selected_source(sorted(roots), roots=sorted(roots))
     roots = ["Metadata/Items/Weapons/AbstractWeapon.it"]
     cases["base-items/supplement"] = selected_source(roots, roots=roots)
+    if include_character_metadata:
+        meta_roots = list(facts_archive.CHARACTER_METADATA_ROOTS)
+        cases[facts_archive.CHARACTER_METADATA_GROUP] = selected_source(meta_roots, roots=meta_roots)
     return cases
 
 
-def neutral_members(*, split_display_sources=False):
+def neutral_members(*, split_display_sources=False, include_character_metadata=True):
     files = {TREE: TREE_BYTES}
-    sources = selected_sources()
+    sources = selected_sources(include_character_metadata=include_character_metadata)
     display_sources = {name: sources[name] for name in facts_archive.DISPLAY_GROUPS}
     for directory, selected in sources.items():
         cases = {directory: selected}
@@ -110,6 +113,27 @@ def neutral_members(*, split_display_sources=False):
             }
             payloads["tables.json"] = encoded(tables)
             candidate(files, directory, identity, payloads, summary={"tables": dict.fromkeys(tables, 1)})
+        elif directory == facts_archive.CHARACTER_METADATA_GROUP:
+            meta_files = {
+                resource: {"path": resource, "records": [], "assignments": [], "extends": [{"target": None}]}
+                for resource in selected["resources"]
+            }
+            payloads["metadata.json"] = encoded(
+                {
+                    "format": facts_archive.metadata.ARCHIVE_FORMAT,
+                    "roots": list(selected["roots"]),
+                    "literal_closure_heights": dict.fromkeys(selected["roots"], 0),
+                    "files": meta_files,
+                    "merge_policy": "none; ordered lexical records only",
+                }
+            )
+            candidate(
+                files,
+                directory,
+                identity,
+                payloads,
+                summary={"files": len(meta_files), "roots": len(selected["roots"])},
+            )
         elif directory == "facts":
             fact_manifest = candidate(
                 files, directory, identity, payloads, profile=facts_archive.PROFILE, decoder={}, producer={}, schema={}
@@ -149,6 +173,12 @@ def repin_group(files, directory, change, *, repin_payloads=False):
     files[path] = encoded(manifest)
     receipt = export_receipt.receipt_name(directory)
     files[receipt] = export_receipt.receipt_bytes(files[path], decode(files[receipt])["exporter"], PRODUCER)
+
+
+def historical_neutral_members():
+    legacy = {name: facts_archive.LEGACY_TABLE_GROUPS[name] for name in facts_archive.JEWEL_TABLE_GROUPS}
+    with mock.patch.dict(facts_archive.TABLE_GROUPS, legacy):
+        return neutral_members(include_character_metadata=False)
 
 
 def historical_members(files):
@@ -235,7 +265,7 @@ class FactsArchiveTest(unittest.TestCase):
         self.assert_invalid_facts(partial, "table resource or language mismatch")
 
     def test_extract_replays_all_groups_and_retains_verified_crafting_zip(self):
-        files = neutral_members()
+        files = historical_neutral_members()
         self.write_inputs(historical_members(files))
         backend = self.extract()
         self.assertEqual(backend, {"kind": "from-inputs", "repository": publish.REPOSITORY, "tag": f"inputs/{PATCH}-1"})
@@ -246,36 +276,58 @@ class FactsArchiveTest(unittest.TestCase):
         tree, stats = "passive-tree/supplement", "stat-descriptions/supplement"
         legacy = {key: facts_archive.LEGACY_TABLE_GROUPS[key] for key in (tree, stats)}
         jewels = facts_archive.JEWEL_TABLE_GROUPS
+        grants = facts_archive.GRANT_KILLSTREAK_TABLE_GROUPS
         current = facts_archive.TABLE_GROUPS
         self.assertEqual((len(legacy[tree]), len(legacy[stats])), (8, 9))
         self.assertEqual((len(jewels[tree]), len(jewels[stats])), (15, 13))
-        self.assertEqual(set(current[tree]) - set(jewels[tree]), {"KillstreakThresholds"})
-        self.assertEqual(set(current[stats]) - set(jewels[stats]), {"ModGrantedSkills"})
-        for tree_version in (legacy, jewels, current):
-            for stat_version in (legacy, jewels, current):
+        self.assertEqual((len(grants[tree]), len(grants[stats])), (16, 14))
+        self.assertEqual(set(grants[tree]) - set(jewels[tree]), {"KillstreakThresholds"})
+        self.assertEqual(set(grants[stats]) - set(jewels[stats]), {"ModGrantedSkills"})
+        self.assertEqual((len(current[tree]), len(current[stats])), (17, 20))
+        self.assertEqual(set(current[tree]) - set(grants[tree]), {"CurseTypes"})
+        self.assertEqual(
+            set(current[stats]) - set(grants[stats]),
+            {
+                "AlternateQualityTypes",
+                "ModEffectStats",
+                "UniqueStashLayout",
+                "UniqueStashTypes",
+                "Words",
+                "UniqueJewelLimits",
+            },
+        )
+        generations = ((legacy, False), (jewels, False), (grants, False), (current, True))
+        for tree_version, tree_has_meta in generations:
+            for stat_version, _ in generations:
                 pair = {tree: tree_version[tree], stats: stat_version[stats]}
-                with self.subTest(tree=len(pair[tree]), stats=len(pair[stats])):
+                with self.subTest(tree=len(pair[tree]), stats=len(pair[stats]), meta=tree_has_meta):
                     with mock.patch.dict(facts_archive.TABLE_GROUPS, pair):
-                        files = neutral_members()
+                        files = neutral_members(include_character_metadata=tree_has_meta)
                     if tree_version is stat_version:
                         with zip_buffer(release_members("facts", files)) as archive:
-                            facts_archive.validate_facts(archive, TARGET)
+                            receipts = facts_archive.validate_facts(archive, TARGET)
+                        self.assertEqual(len(receipts), 12 if tree_has_meta else 11)
                     else:
                         self.assert_invalid_facts(files, "inventories differ")
+        # Character metadata must match the 17/20 generation exactly.
+        for version, expected_meta in generations:
+            pair = {tree: version[tree], stats: version[stats]}
+            with self.subTest(wrong_meta_for=len(pair[tree])):
+                with mock.patch.dict(facts_archive.TABLE_GROUPS, pair):
+                    wrong_meta = neutral_members(include_character_metadata=not expected_meta)
+                self.assert_invalid_facts(wrong_meta, "inventories differ")
         for directory in legacy:
             with self.subTest(directory=directory):
-                partial = jewels[directory][:-1]
+                partial = (*current[directory][:-2], current[directory][-1])
                 with mock.patch.dict(facts_archive.TABLE_GROUPS, {directory: partial}):
                     incomplete = neutral_members()
                 self.assert_invalid_facts(incomplete, "table resource or language mismatch")
 
     def test_historical_replay_accepts_original_supplements(self):
-        legacy = {name: facts_archive.LEGACY_TABLE_GROUPS[name] for name in facts_archive.JEWEL_TABLE_GROUPS}
-        with mock.patch.dict(facts_archive.TABLE_GROUPS, legacy):
-            files = neutral_members()
+        files = historical_neutral_members()
         self.write_inputs(historical_members(files))
         self.extract()
-        for directory in legacy:
+        for directory in facts_archive.JEWEL_TABLE_GROUPS:
             self.assertEqual((self.stage / directory / "tables.json").read_bytes(), files[f"{directory}/tables.json"])
 
     def test_download_accepts_only_the_exact_inputs_tag(self):
@@ -285,7 +337,7 @@ class FactsArchiveTest(unittest.TestCase):
                     self.extract(tag)
             run.assert_not_called()
 
-        self.write_inputs(historical_members(neutral_members()))
+        self.write_inputs(historical_members(historical_neutral_members()))
 
         def gh(command, **_):
             self.assertIn("ackness/repoe", command)
@@ -305,7 +357,7 @@ class FactsArchiveTest(unittest.TestCase):
         self.assertEqual(backend, {"kind": "from-inputs", "repository": "ackness/repoe", "tag": "inputs/0.5.5.8-1"})
 
     def test_inputs_require_checksum_file_and_all_three_archives(self):
-        self.write_inputs(historical_members(neutral_members()))
+        self.write_inputs(historical_members(historical_neutral_members()))
         sums = self.inputs / "SHA256SUMS"
         raw = sums.read_bytes()
         sums.unlink()
@@ -326,7 +378,7 @@ class FactsArchiveTest(unittest.TestCase):
         self.assertFalse(any(self.stage.iterdir()))
 
     def test_locally_regenerated_checksums_cannot_replace_the_frozen_declaration(self):
-        original = historical_members(neutral_members())
+        original = historical_members(historical_neutral_members())
         self.write_inputs(original)
         path = self.inputs / inputs.asset_name("crafting", PATCH)
         path.unlink()
@@ -341,7 +393,7 @@ class FactsArchiveTest(unittest.TestCase):
         self.assertFalse(any(self.stage.iterdir()))
 
     def test_every_zip_member_hash_is_checked_even_for_ignored_legacy(self):
-        files = historical_members(neutral_members())
+        files = historical_members(historical_neutral_members())
         mutations = (
             ("ordinary", "skill-overrides/branch-codec/stat_set_labels.json", b"[]\n"),
             ("intl_text", "display-tables/default/tables.json", None),
@@ -365,7 +417,7 @@ class FactsArchiveTest(unittest.TestCase):
             ("raw/Data/Test.datc64", "facts/tables/other/Stats.json", "x/codec-source/raw.zip")
         ):
             with self.subTest(name=name):
-                packages = historical_members(neutral_members())
+                packages = historical_members(historical_neutral_members())
                 ordinary = {key: value for key, value in packages["ordinary"].items() if key != "manifest.json"}
                 packages["ordinary"] = release_members("ordinary", {**ordinary, name: b"bad"})
                 self.inputs = self.root / f"case-{number}"
@@ -375,7 +427,7 @@ class FactsArchiveTest(unittest.TestCase):
                     self.extract()
                 self.assertFalse(any(self.stage.iterdir()))
 
-    def test_validate_returns_eleven_receipts_and_streams_payload_hashes(self):
+    def test_validate_returns_twelve_receipts_and_streams_payload_hashes(self):
         files = neutral_members()
         with zip_buffer(release_members("facts", files)) as archive:
             original_read = archive.read
@@ -387,10 +439,20 @@ class FactsArchiveTest(unittest.TestCase):
 
             with mock.patch.object(archive, "read", side_effect=read):
                 receipts = facts_archive.validate_facts(archive, TARGET)
-        self.assertEqual(len(receipts), 11)
+        self.assertEqual(len(receipts), 12)
         self.assertEqual(
             receipts, {name: decode(raw) for name, raw in files.items() if name.endswith(export_receipt.SUFFIX)}
         )
+
+    def test_validate_checks_character_metadata_payload_and_receipt(self):
+        directory = facts_archive.CHARACTER_METADATA_GROUP
+        files = neutral_members()
+        files[f"{directory}/metadata.json"] = encoded({"format": "wrong", "roots": [], "files": {}})
+        repin_group(files, directory, lambda _: None, repin_payloads=True)
+        self.assert_invalid_facts(files, "metadata payload identity mismatch")
+        files = neutral_members()
+        del files[export_receipt.receipt_name(directory)]
+        self.assert_invalid_facts(files, "facts package")
 
     def test_validate_refuses_missing_group_payload_or_sibling(self):
         files = neutral_members()

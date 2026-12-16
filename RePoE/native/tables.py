@@ -16,6 +16,14 @@ FORMAT = "repoe-native-tables/v1"
 LOCALIZED_FORMAT = "repoe-localized-tables/v1"
 LANGUAGES = ("English", "Simplified Chinese", "Traditional Chinese")
 AFFINITY_TABLES = ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities")
+EXTRA_STAT_SUPPLEMENT_TABLES = (
+    "AlternateQualityTypes",
+    "ModEffectStats",
+    "UniqueStashLayout",
+    "UniqueStashTypes",
+    "Words",
+    "UniqueJewelLimits",
+)
 
 
 def _inputs(source_lock, source, raw, expected_source_lock_sha256, language="English"):
@@ -139,6 +147,46 @@ def _validate_killstreak(rows):
         previous = values["Kills"]
 
 
+def _validate_unique_ids(name, rows):
+    seen = set()
+    for row in rows:
+        identity = row["values"]["Id"]
+        if not isinstance(identity, str) or not identity or identity in seen:
+            raise ValueError(f"{name}[{row['_row']}]: missing or duplicate stable ID")
+        seen.add(identity)
+
+
+def _validate_extra_tables(tables):
+    if "KillstreakThresholds" in tables:
+        _validate_killstreak(tables["KillstreakThresholds"]["rows"])
+    if "ModGrantedSkills" in tables:
+        for row in tables["ModGrantedSkills"]["rows"]:
+            if row["values"]["Mod"] is None or row["values"]["Skill"] is None:
+                raise ValueError(f"ModGrantedSkills[{row['_row']}]: missing mod or skill")
+    if "Words" in tables:
+        for row in tables["Words"]["rows"]:
+            values = row["values"]
+            if len(values["SpawnWeight_Tags"]) != len(values["SpawnWeight_Values"]):
+                raise ValueError(f"Words[{row['_row']}]: unequal spawn weight arrays")
+    if "UniqueStashTypes" in tables:
+        _validate_unique_ids("UniqueStashTypes", tables["UniqueStashTypes"]["rows"])
+    if "UniqueStashLayout" in tables:
+        for row in tables["UniqueStashLayout"]["rows"]:
+            values = row["values"]
+            if values["WordsKey"] is None or values["UniqueStashTypesKey"] is None:
+                raise ValueError(f"UniqueStashLayout[{row['_row']}]: missing word or stash type")
+    if "UniqueJewelLimits" in tables:
+        for row in tables["UniqueJewelLimits"]["rows"]:
+            values = row["values"]
+            if values["JewelName"] is None or type(values["Limit"]) is not int or values["Limit"] <= 0:
+                raise ValueError(f"UniqueJewelLimits[{row['_row']}]: missing jewel name or non-positive limit")
+    if "CurseTypes" in tables:
+        _validate_unique_ids("CurseTypes", tables["CurseTypes"]["rows"])
+        for row in tables["CurseTypes"]["rows"]:
+            if row["values"]["BuffDefinition"] is None:
+                raise ValueError(f"CurseTypes[{row['_row']}]: missing buff definition")
+
+
 def _payloads(lock_bytes, selected, verified, source, language="English", *, external_rows=None):
     with pinned_pypoe() as tools:
         inputs, schema = schema_candidate._inputs(ROOT)
@@ -172,12 +220,7 @@ def _payloads(lock_bytes, selected, verified, source, language="English", *, ext
     references = _references(tables, external_rows)
     if all(name in tables for name in AFFINITY_TABLES):
         _validate_affinities(tables)
-    if "KillstreakThresholds" in tables:
-        _validate_killstreak(tables["KillstreakThresholds"]["rows"])
-    if "ModGrantedSkills" in tables:
-        for row in tables["ModGrantedSkills"]["rows"]:
-            if row["values"]["Mod"] is None or row["values"]["Skill"] is None:
-                raise ValueError(f"ModGrantedSkills[{row['_row']}]: missing mod or skill")
+    _validate_extra_tables(tables)
     payloads = {"tables.json": facts._json(tables), "source-lock.json": lock_bytes}
     manifest = {
         "format": FORMAT if language == "English" else LOCALIZED_FORMAT,

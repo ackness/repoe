@@ -89,7 +89,7 @@ class ExtractionTest(unittest.TestCase):
             )
         fetch.assert_called_once_with([shared])
 
-    def test_jewel_grant_and_killstreak_tables_are_pinned_in_their_english_supplements(self):
+    def test_jewel_grant_killstreak_extra_tables_and_character_ot_are_pinned(self):
         paths = extract.static_resource_paths()
         lock = extract._build_unified_source_lock(
             PATCH,
@@ -101,11 +101,24 @@ class ExtractionTest(unittest.TestCase):
             it_paths=[],
             tree_csd_paths=[],
             item_csd_paths=[],
+            character_metadata_paths=list(extract.CHARACTER_METADATA_ROOTS),
         )
         for source, names in (
             (
                 "stat-descriptions-supplement",
-                ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities", "ModGrantedSkills"),
+                (
+                    "AffinityStats",
+                    "AffinityTiers",
+                    "AffinityTypes",
+                    "Affinities",
+                    "ModGrantedSkills",
+                    "AlternateQualityTypes",
+                    "ModEffectStats",
+                    "UniqueStashLayout",
+                    "UniqueStashTypes",
+                    "Words",
+                    "UniqueJewelLimits",
+                ),
             ),
             (
                 "passive-tree-supplement",
@@ -118,6 +131,7 @@ class ExtractionTest(unittest.TestCase):
                     "PassiveJewelRadii",
                     "PassiveJewelSlots",
                     "KillstreakThresholds",
+                    "CurseTypes",
                 ),
             ),
         ):
@@ -127,6 +141,21 @@ class ExtractionTest(unittest.TestCase):
                 self.assertIn(path, lock["sources"][source]["resources"])
                 self.assertNotIn(path, lock["sources"]["facts"]["resources"])
         self.assertNotIn("Data/Balance/AlternateTreeVersionKeystones.datc64", paths)
+        ot_path = "Metadata/Characters/Character.ot"
+        self.assertEqual(paths.count(ot_path), 1)
+        self.assertEqual(lock["sources"]["characters-metadata"]["roots"], [ot_path])
+        self.assertIn(ot_path, lock["sources"]["characters-metadata"]["resources"])
+
+    def test_character_metadata_closure_follows_extends_until_nothing(self):
+        child, parent = "Metadata/Characters/Character.ot", "Metadata/Characters/Base.ot"
+        files = {
+            child: 'version 3\nextends "Metadata/Characters/Base"\nStats\n{\n\tunarmed_base_critical_strike_chance = 500\n}\n',
+            parent: 'version 3\nextends "nothing"\n',
+        }
+        raw = {child: (files[child].encode("utf-16"), {})}
+        fetch = mock.Mock(side_effect=lambda req: {p: (files[p].encode("utf-16"), {}) for p in req})
+        self.assertEqual(extract._discover_metadata_closure(fetch, raw, (child,)), ([child], sorted(files)))
+        fetch.assert_called_once_with([parent])
 
     def test_item_roots_follow_extends_until_nothing(self):
         child, parent = (f"Metadata/Items/{name}.it" for name in ("Ring", "Item"))

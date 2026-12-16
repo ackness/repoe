@@ -100,7 +100,7 @@ class VerifyTest(TreeReferenceCase):
         self.assertEqual(patch, PATCH)
         self.assertEqual(zip_path.name, "repoe-facts-0.5.5.8.zip")
         self.assertEqual(read["package"]["sha256"], summary["package"]["sha256"])
-        self.assertEqual(len(receipts), 11)
+        self.assertEqual(len(receipts), 12)
         self.assertIn("facts.export-receipt.json", receipts)
         self.assertEqual(receipts["facts.export-receipt.json"]["producer"]["commit"], "c" * 40)
 
@@ -159,7 +159,7 @@ class VerifyTest(TreeReferenceCase):
         patch, zip_path, _, receipts, _ = facts_publish.verify_facts_directory(staged_dir)
         self.assertEqual(patch, PATCH)
         self.assertEqual(zip_path.parent.name, "assets")
-        self.assertEqual(len(receipts), 11)
+        self.assertEqual(len(receipts), 12)
 
     def test_sha256sums_is_byte_written_and_rejects_crlf_translation(self):
         # Windows newline translation once wrote CRLF here; verification reads raw bytes and must refuse it.

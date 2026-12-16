@@ -34,6 +34,7 @@ FORMATS = frozenset(
         "repoe-localized-tables/v1",
         "repoe-native-descriptions/v1",
         "repoe-item-inheritance/v1",
+        "repoe-native-metadata/v1",
         "repoe-native-player-context/v1",
     }
 )

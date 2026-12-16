@@ -81,3 +81,14 @@ requirements and effective server cadence remain unproven here. No formula,
 default resistance trait, uptime, event sequence or quality scope is invented.
 Candidates remain `production_ready: false`. GGG retains rights to game facts and
 text; the code license does not grant additional rights to client content.
+
+## Standalone metadata candidate
+
+`RePoE.native.metadata` also exports `repoe-native-metadata/v1` candidates
+containing `metadata.json` (`repoe-native-metadata-archive/v1`),
+`source-lock.json`, `manifest.json` and a sibling export receipt without
+requiring a single-character `facts:player` parent bundle. The facts archive
+uses this exporter for `characters/metadata/` rooted at
+`Metadata/Characters/Character.ot`, preserving lexical `Stats` assignments such
+as `unarmed_base_critical_strike_chance` verbatim without actor binding,
+unit scaling or AO/OT merging.

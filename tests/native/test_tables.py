@@ -305,6 +305,109 @@ class SelectedTablesTests(unittest.TestCase):
             with self.subTest(reward=reward), self.assertRaisesRegex(ValueError, error):
                 self.create(external_rows={"Stats": 1, "MonsterVarieties": 1})
 
+    def test_catalyst_tables_validate_internal_and_core_references(self):
+        self.source["resources"] = {}
+        self.set_table("BaseItemTypes", [{"Id": "FleshCatalyst", "Name": "Flesh Catalyst"}])
+        self.set_table("ItemClasses", [{"Id": "Ring"}, {"Id": "Amulet"}])
+        self.set_table(
+            "ModEffectStats",
+            [{"Stat": 1, "Tags": [2], "ApplyToExplicit": True, "ApplyToImplicit": True, "Multiplier": 35}],
+        )
+        self.set_table(
+            "AlternateQualityTypes",
+            [
+                {
+                    "Id": "JewelleryQualityLife",
+                    "Description": "Quality (Life Modifiers)",
+                    "Item": 0,
+                    "ModEffectStat": 0,
+                    "HASH16": 15508,
+                    "ItemClass": [0, 1],
+                }
+            ],
+        )
+        for core in ({"Stats": 1, "Tags": 3}, {"Stats": 2, "Tags": 2}):
+            with self.subTest(core=core), self.assertRaisesRegex(ValueError, "Unresolved core reference"):
+                self.create(external_rows=core)
+        manifest = self.create(external_rows={"Stats": 2, "Tags": 3})
+        self.assertEqual(manifest["summary"]["checked_internal_references"], 4)
+
+    def set_uniques(self):
+        self.source["resources"] = {}
+        self.set_table(
+            "Words",
+            [
+                {
+                    "Wordlist": 6,
+                    "Text": "Grand Spectrum",
+                    "Text2": "Grand Spectrum",
+                    "SpawnWeight_Tags": [0],
+                    "SpawnWeight_Values": [100],
+                },
+                {"Wordlist": 6, "Text": "Aegis Aurora", "Text2": "Aegis Aurora"},
+            ],
+        )
+        self.set_table("UniqueStashTypes", [{"Id": "Jewel", "Order": 20, "Name": "Jewel"}])
+        self.set_table(
+            "UniqueStashLayout",
+            [
+                {"WordsKey": 0, "UniqueStashTypesKey": 0, "ItemVisualIdentityKey": 99},
+                {"WordsKey": 1, "UniqueStashTypesKey": 0, "RenamedVersion": 0, "BaseVersion": 0},
+            ],
+        )
+        self.set_table("UniqueJewelLimits", [{"JewelName": 0, "Limit": 3}])
+
+    def test_unique_stash_words_and_jewel_limits_validate_references_and_invariants(self):
+        self.set_uniques()
+        manifest = self.create(external_rows={"Tags": 1})
+        self.assertEqual(manifest["summary"]["checked_internal_references"], 7)
+
+        for table, rows, error in (
+            (
+                "Words",
+                [
+                    {"Text": "Good", "SpawnWeight_Tags": [0], "SpawnWeight_Values": [100]},
+                    {"Text": "Bad", "SpawnWeight_Tags": [0], "SpawnWeight_Values": []},
+                ],
+                "unequal spawn weight",
+            ),
+            ("UniqueStashTypes", [{"Id": ""}], "missing or duplicate stable ID"),
+            ("UniqueStashTypes", [{"Id": "Jewel"}, {"Id": "Jewel"}], "missing or duplicate stable ID"),
+            ("UniqueStashLayout", [{"WordsKey": None, "UniqueStashTypesKey": 0}], "missing word or stash type"),
+            ("UniqueStashLayout", [{"WordsKey": 0, "UniqueStashTypesKey": None}], "missing word or stash type"),
+            ("UniqueStashLayout", [{"WordsKey": 0, "UniqueStashTypesKey": 0, "BaseVersion": 1}], "Unresolved selected"),
+            ("UniqueJewelLimits", [{"JewelName": None, "Limit": 1}], "missing jewel name or non-positive limit"),
+            ("UniqueJewelLimits", [{"JewelName": 0, "Limit": 0}], "missing jewel name or non-positive limit"),
+            ("UniqueJewelLimits", [{"JewelName": 5, "Limit": 1}], "Unresolved selected"),
+        ):
+            with self.subTest(table=table, error=error):
+                self.set_uniques()
+                self.set_table(table, rows)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.create(out=f"bad-{table}", external_rows={"Tags": 1})
+
+    def test_curse_types_validate_ids_buff_and_core_references(self):
+        self.source["resources"] = {}
+        self.set_table("BuffDefinitions", [{"Id": "curse_enfeeble"}])
+        self.set_table(
+            "CurseTypes",
+            [{"Id": "Enfeeble", "BuffDefinition": 0, "HexproofStat": 1, "ActionType": 2}],
+        )
+        for core in ({"Stats": 1, "ActionTypes": 3}, {"Stats": 2, "ActionTypes": 2}):
+            with self.subTest(core=core), self.assertRaisesRegex(ValueError, "Unresolved core reference"):
+                self.create(external_rows=core)
+        manifest = self.create(external_rows={"Stats": 2, "ActionTypes": 3})
+        self.assertEqual(manifest["summary"]["checked_internal_references"], 1)
+        for rows, error in (
+            ([{"Id": "", "BuffDefinition": 0}], "missing or duplicate stable ID"),
+            ([{"Id": "Enfeeble", "BuffDefinition": 0}, {"Id": "Enfeeble", "BuffDefinition": 0}], "duplicate stable ID"),
+            ([{"Id": "Enfeeble", "BuffDefinition": None}], "missing buff definition"),
+            ([{"Id": "Enfeeble", "BuffDefinition": 1}], "Unresolved selected reference"),
+        ):
+            self.set_table("CurseTypes", rows)
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, error):
+                self.create(out="bad-curse", external_rows={"Stats": 2, "ActionTypes": 3})
+
     def test_raw_tamper_pin_or_schema_failure_writes_nothing(self):
         resource = self.raw / "Data/Balance/ModEffectStats.datc64"
         raw = resource.read_bytes()
