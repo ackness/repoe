@@ -1,3 +1,4 @@
+from enum import IntEnum
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -5,8 +6,15 @@ from PyPoE.poe.file.dat import DatRecord, RelationalReader
 from PyPoE.poe.file.file_system import FileSystem
 from PyPoE.poe.file.translations import TranslationFileCache, TranslationString, TranslationFile
 from RePoE.parser import Parser_Module
-from RePoE.parser.constants import COOLDOWN_BYPASS_TYPES
 from RePoE.parser.util import call_with_default_args, write_any_json
+
+
+class CooldownBypassType(IntEnum):
+    EXPEND_ENDURANCE_CHARGE = 1
+    EXPEND_FRENZY_CHARGE = 2
+    EXPEND_POWER_CHARGE = 3
+    UNKNOWN = 4
+    NONE = 5
 
 
 def _extract_static(obj):
@@ -241,8 +249,8 @@ class GemConverter:
         r = {}
         if gepl["Cooldown"] > 0:
             r["cooldown"] = gepl["Cooldown"]
-            cooldown_bypass_type = COOLDOWN_BYPASS_TYPES(gepl["CooldownBypassType"])
-            if cooldown_bypass_type is not COOLDOWN_BYPASS_TYPES.NONE:
+            cooldown_bypass_type = CooldownBypassType(gepl["CooldownBypassType"])
+            if cooldown_bypass_type is not CooldownBypassType.NONE:
                 r["cooldown_bypass_type"] = cooldown_bypass_type.name.lower()
         if gepl["StoredUses"] > 0:
             r["stored_uses"] = gepl["StoredUses"]

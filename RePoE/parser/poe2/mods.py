@@ -24,12 +24,11 @@ def _convert_stats(
     return r
 
 
-def _is_essence_only(mod: DatRecord) -> bool:
+def _is_essence_only(mod: DatRecord) -> Optional[bool]:
     try:
-        raw = mod["IsUnscalable"]
+        return bool(mod["IsEssenceOnlyModifier"])
     except KeyError:
-        raw = mod["IsEssenceOnlyModifier"]
-    return bool(raw)
+        return None
 
 
 def _convert_spawn_weights(spawn_weights: zip) -> List[Dict[str, Any]]:
@@ -104,11 +103,13 @@ class mods(Parser_Module):
                 "spawn_weights": _convert_spawn_weights(zip(mod["SpawnWeight_Tags"], mod["SpawnWeight_Values"])),
                 "generation_weights": _convert_generation_weights(mod["GenerationWeight"]),
                 "grants_effects": _convert_granted_effects(mod["GrantedEffectsPerLevel"]),
-                "is_essence_only": _is_essence_only(mod),
                 "adds_tags": _convert_tags_keys(mod["Tags"]),
                 "implicit_tags": _convert_tags_keys(mod["ImplicitTags"]),
                 "gold_value": price["Value"] if price else None,
             }
+            essence_only = _is_essence_only(mod)
+            if essence_only is not None:
+                obj["is_essence_only"] = essence_only
             if mod["Id"] in root:
                 print("Duplicate mod id:", mod["Id"])
             else:
