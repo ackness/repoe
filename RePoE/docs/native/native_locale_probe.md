@@ -35,8 +35,8 @@ paths and unknown patch/realm. To compare the same client's default tables,
 first record their independent raw bytes/SHA-256, then decode them with those
 explicit pins and call `compare_pair(default, localized)` for each table.
 
-The fixed schema revision is `cd9f3ed980b70d7cab32573a6c07b1178e904437`, exact
-schema SHA `1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260`.
+The fixed schema revision is `36b7405d6d841c75913258cab0cc6a87aa6490d1`, exact
+schema SHA `9eb7c89338112707881c08b0ac6ec1009e261f015da023cb91d516991c31ee5f`.
 Embedded layouts are regression checked against its native converter. Words has
 64 physical bytes per row, seven columns; Ascendancy has 165 bytes, 19 columns.
 The decoder checks external raw pins before framing, exact marker/width, bounded

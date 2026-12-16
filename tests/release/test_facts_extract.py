@@ -89,6 +89,41 @@ class ExtractionTest(unittest.TestCase):
             )
         fetch.assert_called_once_with([shared])
 
+    def test_jewel_tables_are_pinned_in_their_english_supplements(self):
+        paths = extract.static_resource_paths()
+        lock = extract._build_unified_source_lock(
+            PATCH,
+            "international",
+            {path: (b"", {}) for path in paths},
+            evidence=[],
+            base_url=None,
+            it_roots=[],
+            it_paths=[],
+            tree_csd_paths=[],
+            item_csd_paths=[],
+        )
+        for source, names in (
+            ("stat-descriptions-supplement", ("AffinityStats", "AffinityTiers", "AffinityTypes", "Affinities")),
+            (
+                "passive-tree-supplement",
+                (
+                    "AlternateTreeVersions",
+                    "AlternatePassiveSkills",
+                    "AlternatePassiveAdditions",
+                    "AlternateTreeExtraAdditionsFromJewelStats",
+                    "AlternateTreeExtraPassiveOverridesFromJewelStats",
+                    "PassiveJewelRadii",
+                    "PassiveJewelSlots",
+                ),
+            ),
+        ):
+            for name in names:
+                path = f"Data/Balance/{name}.datc64"
+                self.assertEqual(paths.count(path), 1)
+                self.assertIn(path, lock["sources"][source]["resources"])
+                self.assertNotIn(path, lock["sources"]["facts"]["resources"])
+        self.assertNotIn("Data/Balance/AlternateTreeVersionKeystones.datc64", paths)
+
     def test_item_roots_follow_extends_until_nothing(self):
         child, parent = (f"Metadata/Items/{name}.it" for name in ("Ring", "Item"))
         files = {child: 'extends "Metadata/Items/Item"\n', parent: 'extends "nothing"\n'}

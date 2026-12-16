@@ -49,8 +49,8 @@ DECODER = {
     "repository": "https://github.com/repoe-fork/pypoe",
     "revision": "66d1d7442c5718260e1a8efd24989d22987e91af",
     "dat_schema_repository": "https://github.com/poe-tool-dev/dat-schema",
-    "dat_schema_revision": "cd9f3ed980b70d7cab32573a6c07b1178e904437",
-    "schema_sha256": "1b7eaf160b3489962767cc74f6602652795253578f6b07643d8a955df7ba9260",
+    "dat_schema_revision": "36b7405d6d841c75913258cab0cc6a87aa6490d1",
+    "schema_sha256": "9eb7c89338112707881c08b0ac6ec1009e261f015da023cb91d516991c31ee5f",
 }
 # Host paths of the machine that ran the decoder: not needed to reproduce, never published.
 HOST_DECODER_FIELDS = ("executable", "module_path", "uv_lock_path")

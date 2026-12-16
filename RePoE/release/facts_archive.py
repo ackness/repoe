@@ -53,9 +53,10 @@ FACT_PAYLOADS = {
 CRAFT_PAYLOADS = {"crafting.json", "input-manifest.json", *(f"{name}.json" for name in crafting_facts.TABLES)}
 LEGACY_DISPLAY_TABLES = ("ActiveSkills", "GemEffects", "ItemClasses", "MonsterVarieties")
 DISPLAY_TABLES = (*LEGACY_DISPLAY_TABLES, "Ascendancy", "BaseItemTypes", "Characters", "PassiveSkills")
-TABLE_GROUPS = {
-    "minions/supplement": ("MonsterCategories",),
-    "spectres/supplement": ("MonsterCategories",),
+TRADITIONAL = "display-tables/traditional-chinese"
+LEGACY_TABLE_GROUPS = {
+    "display-tables/default": LEGACY_DISPLAY_TABLES,
+    TRADITIONAL: LEGACY_DISPLAY_TABLES,
     "passive-tree/supplement": (
         "Ascendancy",
         "AscendancyPassiveSkillOverrides",
@@ -77,10 +78,24 @@ TABLE_GROUPS = {
         "UltimatumWagerTypes",
         "UniqueMagesLegacy",
     ),
-    "display-tables/default": DISPLAY_TABLES,
-    "display-tables/traditional-chinese": DISPLAY_TABLES,
 }
-TRADITIONAL = "display-tables/traditional-chinese"
+TABLE_GROUPS = {
+    "minions/supplement": ("MonsterCategories",),
+    "spectres/supplement": ("MonsterCategories",),
+    "passive-tree/supplement": (
+        *LEGACY_TABLE_GROUPS["passive-tree/supplement"],
+        "AlternateTreeVersions",
+        "AlternatePassiveSkills",
+        "AlternatePassiveAdditions",
+        "AlternateTreeExtraAdditionsFromJewelStats",
+        "AlternateTreeExtraPassiveOverridesFromJewelStats",
+        "PassiveJewelRadii",
+        "PassiveJewelSlots",
+    ),
+    "stat-descriptions/supplement": (*LEGACY_TABLE_GROUPS["stat-descriptions/supplement"], *tables.AFFINITY_TABLES),
+    "display-tables/default": DISPLAY_TABLES,
+    TRADITIONAL: DISPLAY_TABLES,
+}
 DESCRIPTION_ROOTS = {
     "passive-tree/tree-descriptions": (
         *(f"Data/StatDescriptions/{name}_stat_descriptions.csd" for name in ("gem", "passive_skill", "skill")),
@@ -319,11 +334,10 @@ def _verify_tables(archive, directory, manifest, selected):
     language = "Traditional Chinese" if chinese else "English"
     prefix = "Data/Balance/Traditional Chinese/" if chinese else "Data/Balance/"
     names = TABLE_GROUPS[directory]
-    # Published facts and historical inputs may predate the four name tables.
-    if directory in DISPLAY_GROUPS and set(selected["resources"]) == {
-        f"{prefix}{name}.datc64" for name in LEGACY_DISPLAY_TABLES
-    }:
-        names = LEGACY_DISPLAY_TABLES
+    # Historical inputs and published packages have exact, smaller inventories.
+    legacy = LEGACY_TABLE_GROUPS.get(directory)
+    if legacy and set(selected["resources"]) == {f"{prefix}{name}.datc64" for name in legacy}:
+        names = legacy
     paths = {name: f"{prefix}{name}.datc64" for name in names}
     require(
         set(selected["resources"]) == set(paths.values())
@@ -446,6 +460,11 @@ def validate_facts(archive, target):
     _verify_tree(pins, tree)
     _verify_members(archive, pins)
     groups = {name: _verify_group(archive, pins, name, target) for name in GROUPS}
+    require(
+        ("AlternateTreeVersions" in groups["passive-tree/supplement"][1]["summary"]["tables"])
+        == ("Affinities" in groups["stat-descriptions/supplement"][1]["summary"]["tables"]),
+        "Jewel supplement inventories differ in generation",
+    )
     _verify_display(groups["display-tables/default"][1], groups[TRADITIONAL][1])
     _verify_crafting(groups["crafting"][1], *groups["facts"][:2])
     return {export_receipt.receipt_name(name): group[2] for name, group in groups.items()}

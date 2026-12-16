@@ -57,6 +57,9 @@ point into this package; no runtime re-opening of external files is proposed.
   spawn/generation weights, raw domain/generation/level fields, crafting class
   restrictions and granted-effect/buff references. Source endpoints are not
   rolled item-instance values; hardmode meaning is not inferred.
+  `essence_only_raw` reflects only `Mods.IsEssenceOnlyModifier` and
+  `is_unscalable_raw` reflects only `Mods.IsUnscalable`. Each field is null
+  when its source column is absent. In 1.0, `essence_only_raw` is null.
 - `base_items`: native metadata identity, name, dimensions, drop level, class,
   domain, inheritance stem, direct tags and implicit mods. Unique owner joins
   retain armour, requirements, shields, weapons/reload, spirit, inherent skills

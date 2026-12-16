@@ -170,6 +170,90 @@ class SelectedTablesTests(unittest.TestCase):
         self.set_table("AlternateQualityTypes", [{"Id": "quality", "ModEffectStat": 0}])
         self.assertEqual(self.create()["summary"]["checked_internal_references"], 1)
 
+    def set_affinities(self):
+        self.source["resources"] = {}
+        self.set_table("AffinityStats", [{"Stat": 0, "AffinityTier": 0}, {"Stat": 1, "AffinityTier": 1}])
+        self.set_table(
+            "AffinityTiers",
+            [
+                {"Id": "Lesser", "BonusCount": 3, "AffinityCount": 1},
+                {"Id": "Medium", "BonusCount": 5, "AffinityCount": 1},
+            ],
+        )
+        self.set_table("AffinityTypes", [{"Tag": 0, "ItemCountStat": 2, "TrackingStat": 3}])
+        option = {
+            "AffinityTier": 0,
+            "Key": 1,
+            "Id": "First",
+            "AffinityType": 0,
+            "Stat1": 4,
+            "Value1": -10,
+            "Stat2": 5,
+            "Value2": 1,
+            "Stat3": 5,
+            "Value3": 2,
+        }
+        options = [option, dict(option, AffinityTier=1, Id="Second", Stat4=6, Value4=3, Stat5=7, Value5=4)]
+        self.set_table("Affinities", options)
+        return options
+
+    def test_affinity_keys_are_tier_local_and_reward_slots_remain_ordered(self):
+        self.set_affinities()
+        self.create(external_rows={"Tags": 1, "Stats": 8})
+        tables = json.loads((self.root / "candidate/tables.json").read_bytes())
+        first, second = [row["values"] for row in tables["Affinities"]["rows"]]
+        self.assertEqual((first["Key"], second["Key"]), (1, 1))
+        self.assertEqual(
+            [(first[f"Stat{i}"], first[f"Value{i}"]) for i in range(1, 8)],
+            [(4, -10), (5, 1), (5, 2), (None, 0), (None, 0), (None, 0), (None, 0)],
+        )
+
+    def test_invalid_affinity_joins_and_incomplete_tiers_fail_before_export(self):
+        options = self.set_affinities()
+        for field, value, message in (
+            ("AffinityType", 1, "Unresolved selected reference"),
+            ("Stat3", None, "reward slot"),
+            ("Value7", 1, "reward slot"),
+            ("Key", 2, "tier key"),
+            ("AffinityTier", 0, "tier key"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                self.set_table("Affinities", [options[0], dict(options[1], **{field: value})])
+                self.create()
+        self.set_table("Affinities", options[:1])
+        with self.assertRaisesRegex(ValueError, "incomplete key range"):
+            self.create()
+        self.set_table("AffinityStats", [{"Stat": 0, "AffinityTier": 0}, {"Stat": 0, "AffinityTier": 1}])
+        with self.assertRaisesRegex(ValueError, "unique selector"):
+            self.create()
+        self.assertFalse((self.root / "candidate").exists())
+
+    def test_jewel_references_use_core_row_bounds_and_keep_zero_weights(self):
+        self.source["resources"] = {}
+        self.set_table("AlternateTreeVersions", [{"ConquerorType": "Abyss"}])
+        self.set_table(
+            "AlternatePassiveSkills",
+            [
+                {
+                    "Id": "candidate",
+                    "AlternateTreeVersion": 0,
+                    "PassiveType": [3],
+                    "SpawnWeight": 0,
+                    "Stats": [1],
+                    "Stat1Min": -2,
+                    "Stat1Max": -1,
+                }
+            ],
+        )
+        self.set_table("PassiveJewelSlots", [{"Slot": 2}])
+        for core in ({"Stats": 1}, {"PassiveSkills": 2}):
+            with self.subTest(core=core), self.assertRaisesRegex(ValueError, "Unresolved core reference"):
+                self.create(external_rows=core)
+        self.create(external_rows={"Stats": 2, "PassiveSkills": 3})
+        tables = json.loads((self.root / "candidate/tables.json").read_bytes())
+        skill = tables["AlternatePassiveSkills"]["rows"][0]["values"]
+        self.assertEqual((skill["SpawnWeight"], skill["Stat1Min"], skill["Stat1Max"]), (0, -2, -1))
+
     def test_raw_tamper_pin_or_schema_failure_writes_nothing(self):
         resource = self.raw / "Data/Balance/ModEffectStats.datc64"
         raw = resource.read_bytes()

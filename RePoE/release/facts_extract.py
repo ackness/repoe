@@ -494,6 +494,11 @@ def extract_with_fetcher(
                 rehearsal=rehearsal,
             )
 
+            # The core decoder has already verified these DAT row counts against the framing.
+            core_rows = {
+                name: int.from_bytes(raw_store[f"Data/Balance/{name}.datc64"][0][:4], "little")
+                for name in ("Stats", "Tags", "PassiveSkills")
+            }
             for dest, source_key, _ in SUPPLEMENTS:
                 log(f"exporting {dest}")
                 tables.create_candidate(
@@ -504,6 +509,7 @@ def extract_with_fetcher(
                     out=stage_tree / dest,
                     language="English",
                     rehearsal=rehearsal,
+                    external_rows=core_rows,
                 )
 
             log("exporting passive-tree/tree-descriptions")
