@@ -19,15 +19,16 @@ RePoE 读取客户端资源，保留其物理身份与相互关系，并打包�
 
 ## 在 PoBR 生态中的角色
 
-RePoE 负责客户端获取、解码与中立事实包（`facts/<patch>-<n>` 以及异步的 `china-text/<patch>-<n>`）；[poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) 负责翻译与 `locale/<patch>-<n>`；[PoBR](https://github.com/ackness/pobr) 负责常青领域规则、`pobr-pack` 编译与计算引擎。
+RePoE 负责客户端获取、解码、中立事实包（`facts/<patch>-<n>` 以及异步的 `china-text/<patch>-<n>`）与独立 `trade2` 交易目录快照；[poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) 负责翻译与 `locale/<patch>-<n>`；[PoBR](https://github.com/ackness/pobr) 负责常青领域规则、`pobr-pack` 编译与计算引擎。
 
 ## 提供什么
 
 | 层 | 内容 | 使用者 |
 | --- | --- | --- |
 | 客户端输入 | 明确选定的客户端资源、固定 schema 版本、获取回执与资源摘要 | 导出器与来源校验 |
-| 中立事实（`facts/<patch>-<n>`） | 单一确定性归档 `repoe-facts-<patch>.zip`，包含 F77 DAT/PSG 事实、制作事实、动态 `.it` 继承闭包、补充 DAT 表、CSD 分支闭包、官方天赋树参考与英文／繁体中文展示表 | PoBR（`pobr-pack`）与 `poe2-zh-cn-stats` |
+| 中立事实（`facts/<patch>-<n>`） | 单一确定性归档 `repoe-facts-<patch>.zip`，包含 F77 DAT/PSG 事实、制作事实、动态 `.it` 继承闭包、角色元数据（`.ot` 闭包）、补充 DAT 表、CSD 分支闭包、官方天赋树参考与英文／繁体中文展示表 | PoBR（`pobr-pack`）与 `poe2-zh-cn-stats` |
 | 国服文本（`china-text/<patch>-<n>`） | 异步发布的国服衍生简体中文 CSD 与展示表（不含任何原始客户端文件） | `poe2-zh-cn-stats` |
+| 交易目录快照（独立） | 固定的只读 PoE2 `trade2` items/stats 快照（`client:trade`）与离线确定性传奇／词条目录候选（`trade:candidate`），来源回执记于 `sources/trade-catalog-receipt.json`，独立于 `facts/<patch>-<n>` 与 `sources/sources.lock.json` | PoBR 与离线目录校验 |
 | 旧版导出 | 属性、词缀、基底物品、宝石、职业、制作及其他上游 JSON 格式 | 现有 PoE 工具 |
 
 各个包的范围不同。事实导出成功不代表游戏语义完整。本地化文本不代表国际服与国服数值相同。
@@ -62,7 +63,7 @@ CI 对每个 PR 和 `master` 推送运行 `verify.yml`；常规补丁发布通�
 
 ```sh
 mise run facts:extract -- --patch latest                    # 从官方 CDN 提取最新补丁至 .cache/release/facts-<patch>/
-mise run facts:extract -- --patch 0.5.5.10 --client-ggpk /path/to/PoE2
+mise run facts:extract -- --patch 1.0.0.4.3 --client-ggpk /path/to/PoE2
 mise run facts:publish -- --patch latest                    # 演练：提取、校验、暂存并打印发布命令
 mise run facts:publish -- --patch latest --yes              # 在干净的 master 上发布 facts/<patch>-<n>
 ```
@@ -74,7 +75,7 @@ mise exec -- repoe --help
 mise exec -- repoe --version poe2 -o RePoE/data/poe2
 ```
 
-单项原生导出器（`facts:candidate`、`facts:validate`、`tables:candidate`、`descriptions:candidate`、`facts:player`）与 schema 校验任务（`schema:check`、`schema:candidate`）仍在 `mise.toml` 中保留。[`schema/`](schema/README.md) 说明固定 dat-schema 的更新流程。
+单项原生导出器（`facts:candidate`、`facts:validate`、`tables:candidate`、`descriptions:candidate`、`facts:player`）、独立 `trade2` 交易目录快照任务（`client:trade`、`trade:candidate`，独立于 `facts/*` 与 `sources/sources.lock.json`，来源回执记于 `sources/trade-catalog-receipt.json`）以及 schema 校验任务（`schema:check`、`schema:candidate`）仍在 `mise.toml` 中保留。[`schema/`](schema/README.md) 说明固定 dat-schema 的更新流程。
 
 ## 目录结构
 
@@ -82,13 +83,13 @@ mise exec -- repoe --version poe2 -o RePoE/data/poe2
 RePoE/parser/                 上游 PoE1 与 PoE2 导出器（repoe CLI 是 RePoE/run_parser.py）
 RePoE/poe/                    上游 PyPoE 文件格式扩展
 RePoE/schema/, RePoE/model/   上游旧版 JSON schema 及其生成的模型
-RePoE/client/                 补丁观测、获取、草稿、资源查找、本地捕获与导出回执
-RePoE/native/                 原生事实、表、描述、继承、制作与玩家上下文导出器
+RePoE/client/                 补丁观测、获取、草稿、资源查找、本地捕获、交易目录快照与导出回执
+RePoE/native/                 原生事实、表、描述、继承、元数据、制作、玩家上下文与交易目录导出器
 RePoE/release/                单包事实提取、发布与国服衍生文本打包
 RePoE/trade_snapshot.py       stat_translations 使用的离线交易文本快照读取器
 RePoE/docs/                   格式与契约，按代码分组（索引：RePoE/docs/README.md）
 schema/                       pin 住的 dat-schema 及其来源
-sources/                      原始材料来源台账与保留的来源元数据
+sources/                      原始材料来源台账（sources.lock.json）、trade-catalog-receipt.json 与保留的来源元数据
 tests/                        离线 Python 回归测试：client/、native/、release/、parser/、test_docs.py
 scripts/                      维护脚本（复现 PyPoE pin）
 .github/workflows/            verify.yml 与 publish-facts.yml

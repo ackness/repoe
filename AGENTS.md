@@ -4,7 +4,7 @@ Pure-Python RePoE fork for Path of Exile 2 neutral client facts (`facts/<patch>-
 
 ## Scope & Ownership
 
-- **This repo (`ackness/repoe`)**: client acquisition/decoding, native facts, `facts/*` and `china-text/*` Releases. Keep upstream PoE1/PoE2 exporters working; add no PoBR runtime JSON compilation, gameplay calculation, translation curation, or locales beyond `en`, `zh-CN`, and `zh-TW`.
+- **This repo (`ackness/repoe`)**: client acquisition/decoding, native facts, `facts/*` and `china-text/*` Releases, plus standalone PoE2 `trade2` catalog snapshots (`client:trade` / `trade:candidate`, tracked via `sources/trade-catalog-receipt.json` outside `facts/*` and `sources/sources.lock.json` because the Cloudflare-fronted trade API carries no numeric game patch). Keep upstream PoE1/PoE2 exporters working; add no PoBR runtime JSON compilation, gameplay calculation, translation curation, or locales beyond `en`, `zh-CN`, and `zh-TW`.
 - **Translations**: `ackness/poe2-zh-cn-stats`. **Rules, `pobr-pack`, engine, CLI/WASM, Web**: `ackness/pobr`.
 
 ## Layout
@@ -14,11 +14,11 @@ Put new code under its role package (`RePoE/client/`, `RePoE/native/`, `RePoE/re
 ## Never move or rewrite
 
 - **Published tags** (`facts/*`, `china-text/*`, `inputs/*`, `game/*`, `handoff/*`): immutable; fix forward with `<n+1>`.
-- **`schema/`** and historical **`sources/sources.lock.json`** entries / capture requests: enforced by `mise run schema:check` and `tests/test_architecture.py`; update `schema/` only via [schema/README.md](schema/README.md).
+- **`schema/`** and historical **`sources/sources.lock.json`** entries / capture requests: enforced by `mise run schema:check` and `tests/test_architecture.py`; update `schema/` only via [schema/README.md](schema/README.md). Keep standalone `trade2` snapshot provenance in `sources/trade-catalog-receipt.json` rather than modifying `sources/sources.lock.json`, and keep raw trade JSON bodies in gitignored `.cache/`.
 
 ## Validation by change type
 
-Run `mise run check` (offline). For `RePoE/schema/*.json` edits, regenerate via `mise run models:generate -- <paths>` first. For `RePoE/release/` edits, also run a `facts:extract` / `facts:publish` dry run. Live CDN and Windows-only captures do not run in CI; report explicitly when skipped.
+Run `mise run check` (offline). For `RePoE/schema/*.json` edits, regenerate via `mise run models:generate -- <paths>` first. For `RePoE/release/` edits, also run a `facts:extract` / `facts:publish` dry run. Live CDN fetches, live trade API fetches, and Windows-only captures do not run in CI; report explicitly when skipped.
 
 ## CI
 

@@ -19,15 +19,16 @@ RePoE reads client resources, preserves their physical identities and relationsh
 
 ## Role in the PoBR ecosystem
 
-RePoE owns client acquisition, decoding and neutral facts (`facts/<patch>-<n>`, plus asynchronous `china-text/<patch>-<n>`); [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns translations and `locale/<patch>-<n>`; [PoBR](https://github.com/ackness/pobr) owns evergreen domain rules, `pobr-pack` compilation and the calculation engine.
+RePoE owns client acquisition, decoding, neutral facts (`facts/<patch>-<n>`, plus asynchronous `china-text/<patch>-<n>`) and standalone `trade2` catalog snapshots; [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns translations and `locale/<patch>-<n>`; [PoBR](https://github.com/ackness/pobr) owns evergreen domain rules, `pobr-pack` compilation and the calculation engine.
 
 ## What is available
 
 | Layer | Contents | Consumer |
 | --- | --- | --- |
 | Client inputs | Explicit client resources, schema pins, acquisition receipts and resource digests | Exporters and source verification |
-| Neutral facts (`facts/<patch>-<n>`) | Single deterministic `repoe-facts-<patch>.zip` holding F77 DAT/PSG facts, crafting facts, dynamic `.it` inheritance, supplemental DAT tables, CSD branch closures, pinned official passive tree reference and English + Traditional Chinese display tables | PoBR (`pobr-pack`) and `poe2-zh-cn-stats` |
+| Neutral facts (`facts/<patch>-<n>`) | Single deterministic `repoe-facts-<patch>.zip` holding F77 DAT/PSG facts, crafting facts, dynamic `.it` inheritance, character metadata (`.ot` closure), supplemental DAT tables, CSD branch closures, pinned official passive tree reference and English + Traditional Chinese display tables | PoBR (`pobr-pack`) and `poe2-zh-cn-stats` |
 | China text (`china-text/<patch>-<n>`) | Asynchronous derived Simplified Chinese CSD and display tables (no raw client files) | `poe2-zh-cn-stats` |
+| Trade catalog snapshots (standalone) | Fixed read-only PoE2 `trade2` items/stats snapshots (`client:trade`) and offline deterministic unique/stats candidates (`trade:candidate`), tracked via `sources/trade-catalog-receipt.json` outside `facts/<patch>-<n>` and `sources/sources.lock.json` | PoBR and offline catalog checks |
 | Legacy exports | Stats, mods, base items, gems, classes, crafting and other upstream JSON formats | Existing PoE tooling |
 
 Packages have different scopes. A successful facts export does not establish complete gameplay semantics. Localized text does not establish numerical equivalence between international and China realms.
@@ -62,7 +63,7 @@ Single-command PoE2 facts extraction and publication:
 
 ```sh
 mise run facts:extract -- --patch latest                    # fetch live CDN patch into .cache/release/facts-<patch>/
-mise run facts:extract -- --patch 0.5.5.10 --client-ggpk /path/to/PoE2
+mise run facts:extract -- --patch 1.0.0.4.3 --client-ggpk /path/to/PoE2
 mise run facts:publish -- --patch latest                    # dry run: extract, validate, stage, print plan
 mise run facts:publish -- --patch latest --yes              # publish facts/<patch>-<n> on clean master
 ```
@@ -74,7 +75,7 @@ mise exec -- repoe --help
 mise exec -- repoe --version poe2 -o RePoE/data/poe2
 ```
 
-Individual native exporters (`facts:candidate`, `facts:validate`, `tables:candidate`, `descriptions:candidate`, `facts:player`) and schema checks (`schema:check`, `schema:candidate`) remain available in `mise.toml`. [`schema/`](schema/README.md) documents the fixed dat-schema update workflow.
+Individual native exporters (`facts:candidate`, `facts:validate`, `tables:candidate`, `descriptions:candidate`, `facts:player`), standalone `trade2` catalog snapshot tasks (`client:trade`, `trade:candidate`, kept outside `facts/*` and `sources/sources.lock.json` with provenance in `sources/trade-catalog-receipt.json`) and schema checks (`schema:check`, `schema:candidate`) remain available in `mise.toml`. [`schema/`](schema/README.md) documents the fixed dat-schema update workflow.
 
 ## Repository layout
 
@@ -82,13 +83,13 @@ Individual native exporters (`facts:candidate`, `facts:validate`, `tables:candid
 RePoE/parser/                 Upstream PoE1 and PoE2 exporters (the repoe CLI is RePoE/run_parser.py)
 RePoE/poe/                    Upstream PyPoE file-format extensions
 RePoE/schema/, RePoE/model/   Upstream legacy JSON schemas and their generated models
-RePoE/client/                 Patch observation, acquisition, drafts, resource lookup, capture, export receipts
-RePoE/native/                 Native facts, tables, descriptions, inheritance, crafting and player exporters
+RePoE/client/                 Patch observation, acquisition, drafts, resource lookup, capture, trade catalog, export receipts
+RePoE/native/                 Native facts, tables, descriptions, inheritance, metadata, crafting, player and trade catalog exporters
 RePoE/release/                Single-archive facts extraction, publication and China-text packaging
 RePoE/trade_snapshot.py       Offline trade-text snapshot reader for stat_translations
 RePoE/docs/                   Formats and contracts, grouped like the code (index: RePoE/docs/README.md)
 schema/                       Pinned dat-schema and provenance
-sources/                      Raw-material source ledger and retained source metadata
+sources/                      Raw-material source ledger (sources.lock.json), trade-catalog-receipt.json and retained metadata
 tests/                        Offline Python regressions: client/, native/, release/, parser/, test_docs.py
 scripts/                      Maintenance scripts (PyPoE pin reproduction)
 .github/workflows/            verify.yml and publish-facts.yml
