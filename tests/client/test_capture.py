@@ -22,7 +22,7 @@ SPEC.loader.exec_module(fixtures)
 client = capture.client
 bundle_bytes = fixtures.fixtures.bundle_bytes
 SEED = 322417471
-SCRIPT_SHA256 = "e89de53630ca5a17fb01425c128fa04c7ba1de35f6bed56ae479394dff5a078d"
+SCRIPT_SHA256 = "254fcf65932646f3526c16fa4ac6fe7b6e235aeeaa02591603a4bb2e2e2e395f"
 CSD = "Data/StatDescriptions/gem_stat_descriptions.csd"
 DEFAULT = "Data/Balance/GemEffects.datc64"
 LOCALE = "Data/Balance/Simplified Chinese/GemEffects.datc64"
@@ -164,7 +164,9 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_committed_script_is_byte_exact_and_not_normalized(self):
-        self.assertEqual(sha(capture.SCRIPT.read_bytes()), SCRIPT_SHA256)
+        raw = capture.SCRIPT.read_bytes()
+        self.assertEqual(sha(raw), SCRIPT_SHA256)
+        self.assertNotIn(b"\r", raw)
         attributes = (Path(__file__).resolve().parents[2] / ".gitattributes").read_text().splitlines()
         self.assertIn("RePoE/client/capture-sc.ps1 -text", attributes)
 
