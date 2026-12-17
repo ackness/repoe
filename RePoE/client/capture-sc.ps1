@@ -4,12 +4,14 @@
 .DESCRIPTION
   Read-only on the client. Close the game AND the launcher first (an update rewrites the index and bundles).
   Copies Bundles2\_.index.bin, every Bundles2\Folders\data\** bundle (all Data/ tables and stat descriptions
-  that live in data-folder bundles, ~30 MB), and the explicit extra bundles below (Tiny.* and one metadata
-  bundle that the 2026-11-05 index uses for needed tables). Writes capture.json (paths, bytes, SHA-256,
-  timestamps, exe version info) and SHA256SUMS next to the copies.
-  The extra list comes from the index sha256 1fa59396...1e578. After a client update the Linux side
-  re-locates every needed path in the NEW index; if it names a bundle that is not here, rerun with
-  -Extra 'Tiny.VX.1.bundle.bin', ... (paths relative to Bundles2).
+  that live in data-folder bundles, ~30 MB), any present default extra bundles below (Tiny.* and legacy
+  metadata bundles used by older indexes), and every explicitly supplied -Extra bundle. Writes capture.json
+  (paths, bytes, SHA-256, timestamps, exe version info) and SHA256SUMS next to the copies.
+  The default extra list comes from the 2026-11-05 index sha256 1fa59396...1e578; absent defaults are
+  skipped so newer patches (e.g. PoE2 1.0, which dropped alternateskillgraphs.bundle.bin) still capture
+  _.index.bin and Folders/data/**. After a client update the Linux side re-locates every needed path in the
+  NEW index; if it names a bundle that is not here, rerun with -Extra 'Tiny.VX.1.bundle.bin', ... (paths
+  relative to Bundles2; explicit -Extra entries are required).
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File capture-sc.ps1 -ClientRoot 'D:\WeGameApps\PoE2' -OutRoot 'E:\poe2-capture'
 #>
@@ -21,7 +23,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
-$ExtraBundles = @(
+$DefaultExtraBundles = @(
     'Folders/metadata/alternateskillgraphs.bundle.bin',
     'Tiny.V0.1.bundle.bin',
     'Tiny.V3.1.bundle.bin',
@@ -30,7 +32,7 @@ $ExtraBundles = @(
     'Tiny.VB.1.bundle.bin',
     'Tiny.VC.1.bundle.bin',
     'Tiny.VE.1.bundle.bin'
-) + $Extra
+)
 
 function Get-Ident([string]$path, [string]$rel) {
   $item = Get-Item -LiteralPath $path
@@ -48,14 +50,22 @@ if (-not (Test-Path -LiteralPath $indexPath -PathType Leaf)) { throw "not found:
 $running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'PathOfExile*' }
 if ($running) { throw "close the game first: $($running.ProcessName -join ', ')" }
 
-# Relative paths to copy: _.index.bin, all data-folder bundles, explicit extras.
+# Relative paths to copy: _.index.bin, all data-folder bundles, present default extras, required -Extra bundles.
 $rels = New-Object System.Collections.Generic.List[string]
 $rels.Add('_.index.bin')
 $dataDir = Join-Path $bundles2 'Folders/data'
 Get-ChildItem -LiteralPath $dataDir -Recurse -File -Filter '*.bundle.bin' | Sort-Object FullName | ForEach-Object {
   $rels.Add(($_.FullName.Substring($bundles2.Length + 1) -replace '\\', '/'))
 }
-foreach ($e in $ExtraBundles) { $e = $e -replace '\\', '/'; if (-not $rels.Contains($e)) { $rels.Add($e) } }
+foreach ($e in $DefaultExtraBundles) {
+  $e = $e -replace '\\', '/'
+  if (Test-Path -LiteralPath (Join-Path $bundles2 $e) -PathType Leaf) {
+    if (-not $rels.Contains($e)) { $rels.Add($e) }
+  } else {
+    Write-Host "skip absent default extra: $e"
+  }
+}
+foreach ($e in $Extra) { $e = $e -replace '\\', '/'; if (-not $rels.Contains($e)) { $rels.Add($e) } }
 $missing = @($rels | Where-Object { -not (Test-Path -LiteralPath (Join-Path $bundles2 $_) -PathType Leaf) })
 if ($missing.Count) { throw "missing in client: $($missing -join ', ')" }
 

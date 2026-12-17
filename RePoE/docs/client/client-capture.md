@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File capture-sc.ps1 -ClientRoot '<install di
 ```
 
 The script is read-only on the client. It copies `Bundles2\_.index.bin`, every
-`Bundles2\Folders\data\**` bundle and a short list of extra bundles, checks
+`Bundles2\Folders\data\**` bundle and any present default extra bundles, checks
 that the index did not change during the copy, and writes `capture.json`
 (`pobr-sc-client-capture/v1`: install path, index and executable identity,
 every file's size, SHA-256 and timestamp, and the script's own SHA-256) and
@@ -177,7 +177,8 @@ unchanged pinned script. Invoke it inside PowerShell with a quoted string array:
 & .\capture-sc.ps1 -ClientRoot '<install dir>' -OutRoot '<fresh out dir>' -Extra @('Folders/metadata/particles.bundle.bin')
 ```
 
-Its fixed default extras are always retained and the supplied array is appended.
+Any present fixed default extras are copied, and every path in the supplied
+array is appended and required.
 For multiple extras, quote each relative path separately inside `@('a', 'b')`;
 never execute report contents as a command or edit the pinned script's bytes.
 
