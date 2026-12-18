@@ -39,6 +39,7 @@ Formats and contracts, grouped like the code. Release procedure:
 | Document | Covers |
 | --- | --- |
 | [facts-pipeline.md](release/facts-pipeline.md) | `facts:extract`, `facts:publish`, `china-text:publish`, archive layout, dynamic closures and `publish-facts.yml` |
+| [art-pipeline.md](release/art-pipeline.md) | `art:extract`: derived WebP sprite atlas extraction for equipment, jewels, passive tree, and PoE2 UI frames |
 
 ## Legacy JSON formats: `RePoE/parser/`
 

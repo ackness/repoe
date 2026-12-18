@@ -15,8 +15,10 @@ from . import index as client_index, sources as client_sources
 from .limits import (
     MAX_BUNDLE_COMPRESSED,
     MAX_BUNDLE_RAW,
+    MAX_CACHE_BYTES,
     MAX_FACTS_SELECTED_RAW,
     MAX_RANGE,
+    MAX_RECORDS,
     MAX_RESOURCE,
 )
 from .source_io import (
@@ -40,8 +42,8 @@ INDEX_HEADER_BYTES = 60
 class PrefixRangeCache(client_sources.RangeCache):
     """Keep range records separate for each observed version of each bundle."""
 
-    def __init__(self, root, base_url):
-        super().__init__(root, {"resources": {}})
+    def __init__(self, root, base_url, *, max_cache_bytes=MAX_CACHE_BYTES, max_records=MAX_RECORDS):
+        super().__init__(root, {"resources": {}}, max_cache_bytes=max_cache_bytes, max_records=max_records)
         self.prefix = base_url + "Bundles2/"
         self.generations = {}
 
@@ -161,7 +163,8 @@ class CdnRanges:
 class CdnIndex:
     """Single-pass parsed ``Bundles2/_.index.bin`` retained on a temp file for repeated lookups."""
 
-    def __init__(self, bundle):
+    def __init__(self, bundle, *, max_selected_raw=MAX_FACTS_SELECTED_RAW):
+        self.max_selected_raw = max_selected_raw
         stream = client_index.Stream(bundle)
         (bundle_count,) = stream.unpack("<I")
         client_sources.integer(bundle_count, 1, client_index.MAX_BUNDLES, "index bundle count")
@@ -223,7 +226,7 @@ class CdnIndex:
             self._records.close()
             self._records = None
 
-    def locate(self, paths):
+    def locate_optional(self, paths):
         wanted = {}
         for name in paths:
             hashed = client_index.hash64(name.lower().encode("ascii"), self.seed)
@@ -251,11 +254,15 @@ class CdnIndex:
                     }
                 number += 1
         missing = [name for name in paths if name not in found]
-        if missing:
-            raise ValueError("Paths not found in CDN index: " + ", ".join(missing))
         for name, record in found.items():
             self._selected_raw[name] = record["length"]
-        client_sources.integer(sum(self._selected_raw.values()), 0, MAX_FACTS_SELECTED_RAW, "selected raw total")
+        client_sources.integer(sum(self._selected_raw.values()), 0, self.max_selected_raw, "selected raw total")
+        return found, missing
+
+    def locate(self, paths):
+        found, missing = self.locate_optional(paths)
+        if missing:
+            raise ValueError("Paths not found in CDN index: " + ", ".join(missing))
         return found
 
 
@@ -317,6 +324,10 @@ class CdnFetcher:
         *,
         cache_root=None,
         budget_mib=DEFAULT_NETWORK_BUDGET_MIB,
+        max_selected_raw=MAX_FACTS_SELECTED_RAW,
+        max_cache_bytes=MAX_CACHE_BYTES,
+        max_records=MAX_RECORDS,
+        allowed_encoders=frozenset({8, 9, 12}),
         observation=None,
         decoder=None,
         decoder_pin=None,
@@ -327,6 +338,10 @@ class CdnFetcher:
         self.base_url = f"https://{OFFICIAL_HOST}/{self.patch}/"
         self.cache_root = safe_path(cache_root or (DEFAULT_CACHE_ROOT / self.patch))
         self.cache = None
+        self.max_selected_raw = max_selected_raw
+        self.max_cache_bytes = max_cache_bytes
+        self.max_records = max_records
+        self.allowed_encoders = allowed_encoders
         self.decoder = decoder or client_sources.ExternalDecoder(
             sys.executable, DEFAULT_DECODER_LOCK, {"decoder": decoder_pin}
         )
@@ -349,12 +364,17 @@ class CdnFetcher:
             self._emit(f"reading index from {index_url}")
             header_raw, total, etag = self.ranges.probe(index_url, 0, INDEX_HEADER_BYTES)
             self.generation = index_generation(index_url, total, etag)
-            self.cache = PrefixRangeCache(self.cache_root / "generations" / self.generation, self.base_url)
+            self.cache = PrefixRangeCache(
+                self.cache_root / "generations" / self.generation,
+                self.base_url,
+                max_cache_bytes=self.max_cache_bytes,
+                max_records=self.max_records,
+            )
             self.cache.select(index_url, total, etag)
             self.cache.add(index_url, 0, header_raw, total, etag, {"kind": "http-range-probe"})
             self.ranges.cache = self.cache
             index_bundle = client_sources.Bundle(index_url, self.ranges, self.decoder)
-            self._index = CdnIndex(index_bundle)
+            self._index = CdnIndex(index_bundle, max_selected_raw=self.max_selected_raw)
             self._emit(
                 f"index ready: {self._index.framing['bundle_count']} bundles, "
                 f"{self._index.framing['file_count']} files "
@@ -380,17 +400,16 @@ class CdnFetcher:
             items.append({"kind": "decoder-receipt", "sha256": sha256(encoded(stable))})
         return items
 
-    def fetch(self, paths):
-        if self._index is None:
-            raise ValueError("CdnFetcher must be entered before fetch()")
-        located = self._index.locate(paths)
+    def _fetch_located(self, located):
         by_bundle = {}
         for path, record in located.items():
             by_bundle.setdefault(record["bundle_name"], []).append((path, record))
         fetched = {}
         for bundle_name in sorted(by_bundle):
             bundle_url = f"{self.base_url}Bundles2/{bundle_name}.bundle.bin"
-            bundle = client_sources.Bundle(bundle_url, self.ranges, self.decoder)
+            bundle = client_sources.Bundle(
+                bundle_url, self.ranges, self.decoder, allowed_encoders=self.allowed_encoders
+            )
             if bundle.size != by_bundle[bundle_name][0][1]["bundle_raw_bytes"]:
                 raise ValueError(f"Indexed bundle size differs: {bundle_name}")
             slices = [(path, rec["offset"], rec["length"]) for path, rec in by_bundle[bundle_name]]
@@ -409,11 +428,22 @@ class CdnFetcher:
                 )
         return fetched
 
+    def fetch(self, paths):
+        if self._index is None:
+            raise ValueError("CdnFetcher must be entered before fetch()")
+        return self._fetch_located(self._index.locate(paths))
+
+    def fetch_optional(self, paths):
+        if self._index is None:
+            raise ValueError("CdnFetcher must be entered before fetch_optional()")
+        located, missing = self._index.locate_optional(paths)
+        return self._fetch_located(located), missing
+
 
 class GgpkFetcher:
     """Fetches client files from a local PoE2 install directory or ``Content.ggpk``."""
 
-    def __init__(self, client_path, *, file_system=None):
+    def __init__(self, client_path, *, file_system=None, max_selected_raw=MAX_FACTS_SELECTED_RAW):
         path = Path(client_path).resolve()
         if not (path.is_dir() or (path.is_file() and path.name == "Content.ggpk")):
             raise ValueError(f"Client path does not exist: {client_path}")
@@ -424,6 +454,7 @@ class GgpkFetcher:
             file_system = FileSystem(str(self.root))
         self.fs = file_system
         self.base_url = None
+        self.max_selected_raw = max_selected_raw
         self._seen = {}
 
     def __enter__(self):
@@ -441,9 +472,26 @@ class GgpkFetcher:
             self._seen[path] = entry
             fetched[path] = (raw, entry)
         client_sources.integer(
-            sum(entry["bytes"] for entry in self._seen.values()), 0, MAX_FACTS_SELECTED_RAW, "selected raw total"
+            sum(entry["bytes"] for entry in self._seen.values()), 0, self.max_selected_raw, "selected raw total"
         )
         return fetched
+
+    def fetch_optional(self, paths):
+        fetched, missing = {}, []
+        for path in paths:
+            try:
+                raw = self.fs.get_file(path)
+            except FileNotFoundError:
+                missing.append(path)
+                continue
+            client_sources.integer(len(raw), 1, MAX_RESOURCE, f"ggpk resource bytes ({path})")
+            entry = {"bytes": len(raw), "sha256": sha256(raw)}
+            self._seen[path] = entry
+            fetched[path] = (raw, entry)
+        client_sources.integer(
+            sum(entry["bytes"] for entry in self._seen.values()), 0, self.max_selected_raw, "selected raw total"
+        )
+        return fetched, missing
 
     def evidence(self):
         return [{"kind": "client-ggpk-resources", "sha256": sha256(encoded(self._seen))}]
