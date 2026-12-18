@@ -358,10 +358,10 @@ def decode_visual_tables(raw_tables: Mapping[str, bytes], *, schema_root: Path =
     return decoded
 
 
-def encode_webp(img: Image.Image, *, quality: int = 86, lossless: bool = False) -> bytes:
+def encode_webp(img: Image.Image, *, quality: int = 86, lossless: bool = False, method: int = 4) -> bytes:
     """Encode an RGBA image to deterministic WebP bytes."""
     buf = BytesIO()
-    img.save(buf, format="WEBP", quality=quality, lossless=lossless, method=6)
+    img.save(buf, format="WEBP", quality=quality, lossless=lossless, method=method)
     return buf.getvalue()
 
 

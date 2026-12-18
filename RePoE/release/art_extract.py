@@ -140,6 +140,11 @@ def _load_facts_inputs(facts_zip: Path):
     with zipfile.ZipFile(regular(facts_zip), "r") as zf:
         base_items = decode(zf.read("facts/tables/BaseItemTypes.json"))["rows"]
         item_classes = decode(zf.read("facts/tables/ItemClasses.json"))["rows"]
+        skill_gems = decode(zf.read("facts/tables/SkillGems.json"))["rows"]
+        gem_effects = decode(zf.read("facts/tables/GemEffects.json"))["rows"]
+        granted_effects = decode(zf.read("facts/tables/GrantedEffects.json"))["rows"]
+        active_skills = decode(zf.read("facts/tables/ActiveSkills.json"))["rows"]
+        inherent_skills = decode(zf.read("facts/tables/ItemInherentSkills.json"))["rows"]
         supp = decode(zf.read("stat-descriptions/supplement/tables.json"))
         usl = supp["UniqueStashLayout"]["rows"]
         ust = supp["UniqueStashTypes"]["rows"]
@@ -150,7 +155,19 @@ def _load_facts_inputs(facts_zip: Path):
             if n.startswith("passive-tree/tree-reference/official-tree-") and n.endswith(".json")
         ]
         official_tree = decode(zf.read(tree_ref_names[0])) if tree_ref_names else None
-    return base_items, item_classes, usl, ust, words, official_tree
+    return (
+        base_items,
+        item_classes,
+        skill_gems,
+        gem_effects,
+        granted_effects,
+        active_skills,
+        inherent_skills,
+        usl,
+        ust,
+        words,
+        official_tree,
+    )
 
 
 def _resolve_dds_batch(fetcher, paths: set[str]):
@@ -237,9 +254,24 @@ def extract_art(
     ui_quality: int = 86,
 ):
     valid_patch(patch)
-    base_items, item_classes, usl, ust, words, official_tree = _load_facts_inputs(facts_zip)
+    (
+        base_items,
+        item_classes,
+        skill_gems,
+        gem_effects,
+        granted_effects,
+        active_skills,
+        inherent_skills,
+        usl,
+        ust,
+        words,
+        official_tree,
+    ) = _load_facts_inputs(facts_zip)
     ic_by_row = {r["_row"]: r["values"]["Id"] for r in item_classes}
     bi_by_row = {r["_row"]: r["values"] for r in base_items}
+    eff_by_row = {r["_row"]: r["values"] for r in gem_effects}
+    ge_by_row = {r["_row"]: r["values"] for r in granted_effects}
+    ac_by_row = {r["_row"]: r["values"] for r in active_skills}
     ust_by_row = {r["_row"]: r["values"] for r in ust}
     word_by_row = {r["_row"]: r["values"] for r in words}
 
@@ -386,10 +418,60 @@ def extract_art(
                         ui_targets[ui_key] = entry
                         break
 
+            # 4b. Collect player active skill bar icons and active/meta/support gem 2D item icons
+            skill_dds_targets: set[str] = set()
+            skill_bindings: dict[str, str] = {}
+            gem_dds_targets: set[str] = set()
+            gem_bindings: dict[str, str] = {}
+            player_ge_ids: set[str] = set()
+            for row in skill_gems:
+                v = row["values"]
+                base = bi_by_row.get(v.get("BaseItemType"))
+                gem_dds = ""
+                if base:
+                    iv = ivi_by_row.get(base.get("ItemVisualIdentity"))
+                    if iv and iv.get("DDSFile"):
+                        gem_dds = iv["DDSFile"].replace("\\", "/")
+                        gem_dds_targets.add(gem_dds)
+                        if base.get("Id"):
+                            gem_bindings.setdefault(base["Id"], gem_dds)
+                for eff_row in v.get("GemEffects") or []:
+                    eff = eff_by_row.get(eff_row)
+                    if not eff:
+                        continue
+                    ge_refs = [eff.get("GrantedEffect"), *(eff.get("AdditionalGrantedEffects") or [])]
+                    for g_row in ge_refs:
+                        ge = ge_by_row.get(g_row)
+                        gid = (ge.get("Id") or "") if ge else ""
+                        if not gid:
+                            continue
+                        player_ge_ids.add(gid)
+                        if gem_dds:
+                            gem_bindings.setdefault(gid, gem_dds)
+            for row in inherent_skills:
+                for g_row in row["values"].get("Skill") or []:
+                    ge = ge_by_row.get(g_row)
+                    if ge and ge.get("Id"):
+                        player_ge_ids.add(ge["Id"])
+            for row in granted_effects:
+                v = row["values"]
+                gid = v.get("Id") or ""
+                if not gid:
+                    continue
+                act = ac_by_row.get(v.get("ActiveSkill"))
+                icon_dds = (act.get("Icon_DDSFile") or "").replace("\\", "/") if act else ""
+                if not icon_dds:
+                    continue
+                if gid in player_ge_ids or gid.endswith("Player") or (act and act.get("IsGem")):
+                    skill_dds_targets.add(icon_dds)
+                    skill_bindings.setdefault(gid, icon_dds)
+
             # 5. Fetch ALL required DDS files in one batched pass (plus redirect hops)
             all_dds_paths: set[str] = {dds for dds, _ in art_targets}
             all_dds_paths.update(entry[0] for entry in jewel_ui_targets.values())
             all_dds_paths.update(entry[0] for entry in ui_targets.values())
+            all_dds_paths.update(skill_dds_targets)
+            all_dds_paths.update(gem_dds_targets)
             log(f"fetching {len(all_dds_paths)} distinct DDS textures from client bundles")
             raw_dds, missing_dds = _resolve_dds_batch(fetcher, all_dds_paths)
             log(f"fetched {len(raw_dds)} DDS files ({len(missing_dds)} missing)")
@@ -467,6 +549,37 @@ def extract_art(
     )
     all_sheets.update(ui_sheets)
 
+    # 8b. Decode and pack player active skill bar icons and skill/support gem 2D icons into 512px sheets
+    decoded_skills: dict[str, Image.Image] = {}
+    for dds in sorted(skill_dds_targets):
+        raw = raw_dds.get(dds)
+        if raw is None:
+            continue
+        try:
+            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
+            decoded_skills[dds] = native_art.decode_dds_image(unwrapped, max_size=(64, 64))
+        except Exception as exc:
+            decode_errors.append(f"skill:{dds}: {exc}")
+    skill_sheets, skill_frames_by_dds = native_art.pack_sprite_sheets(
+        decoded_skills, sheet_prefix="skills-icons", max_dim=512, padding=2, quality=76
+    )
+    all_sheets.update(skill_sheets)
+
+    decoded_gems: dict[str, Image.Image] = {}
+    for dds in sorted(gem_dds_targets):
+        raw = raw_dds.get(dds)
+        if raw is None:
+            continue
+        try:
+            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
+            decoded_gems[dds] = native_art.decode_dds_image(unwrapped, max_size=(64, 64))
+        except Exception as exc:
+            decode_errors.append(f"gem:{dds}: {exc}")
+    gem_sheets, gem_frames_by_dds = native_art.pack_sprite_sheets(
+        decoded_gems, sheet_prefix="items-gems", max_dim=512, padding=2, quality=76
+    )
+    all_sheets.update(gem_sheets)
+
     # 9. Assemble manifest mappings (items_by_name aliases into items to keep manifest compact)
     items_manifest: dict[str, dict] = {}
     items_by_name: dict[str, str] = {}
@@ -491,6 +604,18 @@ def extract_art(
         if frame is not None:
             jewel_sockets_manifest[name_or_id] = frame
 
+    skills_manifest: dict[str, dict] = {}
+    for gid, dds in sorted(skill_bindings.items()):
+        frame = skill_frames_by_dds.get(dds)
+        if frame is not None:
+            skills_manifest[gid] = frame
+
+    gems_manifest: dict[str, dict] = {}
+    for key, dds in sorted(gem_bindings.items()):
+        frame = gem_frames_by_dds.get(dds)
+        if frame is not None:
+            gems_manifest[key] = frame
+
     sheets_manifest: dict[str, dict] = {}
     for sheet_id in sorted(all_sheets):
         webp_bytes, width, height = all_sheets[sheet_id]
@@ -513,6 +638,8 @@ def extract_art(
         "items_by_name": items_by_name,
         "uniques": uniques_manifest,
         "jewel_sockets": jewel_sockets_manifest,
+        "skills": skills_manifest,
+        "gems": gems_manifest,
         "tree": {
             **tree_maps,
             "mastery_nodes": mastery_nodes,
@@ -554,6 +681,8 @@ def extract_art(
             "items_by_name": len(items_by_name),
             "uniques": len(uniques_manifest),
             "jewel_sockets": len(jewel_sockets_manifest),
+            "skills": len(skills_manifest),
+            "gems": len(gems_manifest),
             "tree_icons": len(tree_maps["icons"]),
             "tree_frames": len(tree_maps["frames"]),
             "tree_backgrounds": len(tree_maps["backgrounds"]),
@@ -568,6 +697,7 @@ def extract_art(
     log(
         f"wrote {zip_path} ({len(zip_bytes) / MIB:.2f} MiB, {len(sheets_manifest)} sheets, "
         f"{len(items_manifest)} items, {len(uniques_manifest)} uniques, "
+        f"{len(skills_manifest)} skills, {len(gems_manifest)} gems, "
         f"{len(jewel_sockets_manifest)} jewel sockets, {len(ui_frames)} UI frames, "
         f"{len(decode_errors)} decode errors)"
     )
@@ -581,7 +711,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="Output directory (default: .cache/release/art-<patch>)")
     parser.add_argument("--client-ggpk", type=Path, help="Optional local PoE2 install directory or Content.ggpk")
     parser.add_argument("--cdn-cache", type=Path, help="Optional CDN range cache directory override")
-    parser.add_argument("--max-cell-px", type=int, default=76, help="Max pixels per inventory grid cell (default: 76)")
+    parser.add_argument("--max-cell-px", type=int, default=64, help="Max pixels per inventory grid cell (default: 64)")
     args = parser.parse_args(argv)
     out_dir = args.out or (CACHE / f"art-{args.patch}")
     extract_art(

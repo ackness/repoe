@@ -16,6 +16,11 @@
      by `(DDSFile, Composition)`, with 3-panel flask alpha compositing).
    - `Data/Balance/PassiveJewelArt.datc64` and
      `Data/Balance/PassiveJewelUniqueArt.datc64` resolved via `Art/UIImages1.txt`.
+   - Active/meta/support gem 2D item artwork (`SkillGems` + `BaseItemTypes` ->
+     `ItemVisualIdentity`) and player active skill icons (`GrantedEffects` ->
+     `ActiveSkills.Icon_DDSFile`), packed into `512x512` `items-gems` and
+     `skills-icons` sheets (`skills` and `gems` maps keyed by `GrantedEffect.Id`
+     / `BaseItemType.Id`).
    - PoE2 in-game tooltip/item frame UI textures (`ItemsHeader*`, `ItemsSeparator*`,
      `VeiledItemSymbol`, `VaalItemIcon`, `FracturedItemSymbol`, `HoverModBgAbyss`,
      and `RuneSocketFilled*`) resolved via `Art/UIImages1.txt`.
