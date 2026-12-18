@@ -15,6 +15,7 @@ if __name__ == "__main__":
         "facts:publish": "facts_publish",
         "facts:dispatch": "dispatch",
         "china-text:publish": "china_text",
+        "art:extract": "art_extract",
     }
     command, *args = sys.argv[1:]
     import_module(f"RePoE.release.{modules[command]}").main(args)

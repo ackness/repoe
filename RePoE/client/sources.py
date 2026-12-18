@@ -144,12 +144,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class RangeCache:
     """Content-addressed bodies and immutable URL/range/validator records."""
 
-    def __init__(self, root, source):
+    def __init__(self, root, source, *, max_cache_bytes=MAX_CACHE_BYTES, max_records=MAX_RECORDS):
         self.root = safe_path(root)
         self.urls = {r["bundle_url"] for r in source["resources"].values()}
         self.loaded = {}
         self.used = {}
         self.checked_bytes = 0
+        self.max_cache_bytes = max_cache_bytes
+        self.max_records = max_records
 
     def range_directory(self, url):
         return self.root / "ranges" / sha256(url.encode())
@@ -171,7 +173,7 @@ class RangeCache:
             paths = []
             for path in directory.iterdir():
                 paths.append(path)
-                if len(paths) > MAX_RECORDS:
+                if len(paths) > self.max_records:
                     raise ValueError("Cache record count exceeds cap")
             paths.sort()
             for path in paths:
@@ -197,7 +199,7 @@ class RangeCache:
                 if path.name != f"{start}-{start + length - 1}.json":
                     raise ValueError("Cache range filename mismatch")
                 self.checked_bytes += length
-                if self.checked_bytes > MAX_CACHE_BYTES:
+                if self.checked_bytes > self.max_cache_bytes:
                     raise ValueError("Selected cache bytes exceed cap")
                 self.check_identity(records, r)
                 # Verify every body, including overlaps, rather than trust local metadata.
@@ -254,7 +256,7 @@ class RangeCache:
         for old in records:
             if (old["start"], old["length"]) == (start, len(raw)):
                 return old
-        if len(records) >= MAX_RECORDS or self.checked_bytes + len(raw) > MAX_CACHE_BYTES:
+        if len(records) >= self.max_records or self.checked_bytes + len(raw) > self.max_cache_bytes:
             raise ValueError("Selected cache exceeds range/byte cap")
         blob = self.root / "blobs" / (record["sha256"] + ".bin")
         if blob.exists():
@@ -462,8 +464,156 @@ class ExternalDecoder:
         return result
 
 
+PERSISTENT_DECODER_WORKER = r"""
+import base64, csv, hashlib, importlib.machinery, importlib.metadata, importlib.util, io, json, pathlib, struct, sys, sysconfig
+try:
+    import resource
+    address_space_limit = None if sys.platform == "darwin" else 512 * 1024 * 1024
+    if address_space_limit is not None:
+        resource.setrlimit(resource.RLIMIT_AS, (address_space_limit, address_space_limit))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024 * 1024, 2 * 1024 * 1024))
+except Exception:
+    pass
+site = pathlib.Path(sysconfig.get_path("platlib"))
+sys.path.insert(0, str(site))
+dists = [d for d in importlib.metadata.distributions(path=[str(site)]) if d.metadata["Name"].lower() == "pyooz"]
+if len(dists) != 1:
+    raise ValueError("Expected one installed pyooz distribution")
+d = dists[0]
+spec = importlib.util.find_spec("ooz")
+if not spec or not isinstance(spec.loader, importlib.machinery.ExtensionFileLoader):
+    raise ValueError("ooz must be the installed native extension")
+p = pathlib.Path(spec.origin)
+if p.parent != site:
+    raise ValueError("ooz module outside explicit environment")
+def read(path):
+    if any(x.is_symlink() for x in [path, *path.parents]):
+        raise ValueError("Symlink in decoder files")
+    if path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Decoder file too large")
+    return path.read_bytes()
+module = read(p)
+record = d.read_text("RECORD")
+rows = [r for r in csv.reader(io.StringIO(record)) if r[0] == p.name]
+expected_hash = "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(module).digest()).decode().rstrip("=")
+if len(rows) != 1 or rows[0][1:] != [expected_hash, str(len(module))]:
+    raise ValueError("ooz binary does not match installed distribution RECORD")
+expected = json.loads(sys.argv[1])
+if expected["version"] != d.version or expected["module_sha256"] != hashlib.sha256(module).hexdigest():
+    raise ValueError("pyooz identity mismatch")
+import ooz
+stdin = sys.stdin.buffer
+stdout = sys.stdout.buffer
+def read_exact(n):
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = stdin.read(n - len(buf))
+        if not chunk:
+            return bytes(buf)
+        buf.extend(chunk)
+    return bytes(buf)
+while True:
+    header = read_exact(8)
+    if not header:
+        break
+    if len(header) != 8:
+        raise ValueError("Truncated frame header")
+    comp_len, out_size = struct.unpack("<II", header)
+    if not 1 <= comp_len <= 2 * 1024 * 1024:
+        raise ValueError("Decoder input cap")
+    if not 1 <= out_size <= 1024 * 1024:
+        raise ValueError("Decoder output cap")
+    payload = read_exact(comp_len)
+    if len(payload) != comp_len:
+        raise ValueError("Truncated frame payload")
+    result = ooz.decompress(payload, out_size)
+    if len(result) != out_size:
+        raise ValueError("Decoder result length mismatch")
+    stdout.write(struct.pack("<I", len(result)))
+    stdout.write(result)
+    stdout.flush()
+"""
+
+
+class PersistentExternalDecoder(ExternalDecoder):
+    """Persistent isolated subprocess decoder for high-volume bundle extraction (e.g. art atlases)."""
+
+    def __init__(self, python, lock_path, source):
+        super().__init__(python, lock_path, source)
+        self._proc = None
+
+    def _ensure_proc(self):
+        if self._proc is None or self._proc.poll() is not None:
+            self._proc = subprocess.Popen(
+                [
+                    self.python,
+                    "-I",
+                    "-S",
+                    "-B",
+                    "-c",
+                    PERSISTENT_DECODER_WORKER,
+                    json.dumps(self.identity, sort_keys=True),
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd="/",
+                env={"PATH": "/usr/bin:/bin"},
+            )
+        return self._proc
+
+    def close(self):
+        if self._proc is not None:
+            try:
+                if self._proc.stdin:
+                    self._proc.stdin.close()
+                self._proc.wait(timeout=5)
+            except Exception:
+                self._proc.kill()
+            finally:
+                self._proc = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def decompress(self, raw, size):
+        import struct
+
+        integer(len(raw), 1, MAX_CHUNK_COMPRESSED, "compressed chunk size")
+        integer(size, 1, MAX_CHUNK_RAW, "decompressed chunk size")
+        proc = self._ensure_proc()
+        assert proc.stdin is not None and proc.stdout is not None
+        try:
+            proc.stdin.write(struct.pack("<II", len(raw), size))
+            proc.stdin.write(raw)
+            proc.stdin.flush()
+            hdr = proc.stdout.read(4)
+            if len(hdr) != 4:
+                err = proc.stderr.read(4096).decode(errors="replace") if proc.stderr else ""
+                self.close()
+                raise ValueError("Persistent decoder exited unexpectedly: " + err)
+            (out_len,) = struct.unpack("<I", hdr)
+            if out_len != size:
+                self.close()
+                raise ValueError("Persistent decoder length mismatch")
+            buf = bytearray()
+            while len(buf) < out_len:
+                chunk = proc.stdout.read(out_len - len(buf))
+                if not chunk:
+                    self.close()
+                    raise ValueError("Persistent decoder truncated output")
+                buf.extend(chunk)
+            return bytes(buf)
+        except Exception:
+            self.close()
+            raise
+
+
 class Bundle:
-    def __init__(self, url, ranges, decoder):
+    def __init__(self, url, ranges, decoder, *, allowed_encoders=frozenset({8, 9, 12})):
         self.url, self.ranges, self.decoder = url, ranges, decoder
         header = ranges.read(url, 0, 60)
         (raw32, compressed32, header_size, encoder, flag, raw64, compressed64, count, chunk_size, *reserved) = (
@@ -479,7 +629,7 @@ class Bundle:
             or header_size != 48 + 4 * count
             # Bundle encoder 8 is Kraken; native stream decoder IDs differ.
             # See client-sources.md for pinned-source and actual-chunk evidence.
-            or encoder not in {8, 9, 12}
+            or encoder not in allowed_encoders
             or flag != 1
             or any(reserved)
             or count != (raw64 + chunk_size - 1) // chunk_size

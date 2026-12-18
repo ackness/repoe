@@ -40,6 +40,12 @@ MAX_TREE_REFERENCE_BYTES = 32 * MIB
 MAX_TRADE_BODY_BYTES = 16 * MIB
 MAX_TRADE_RECEIPT_BYTES = MIB
 
+# Limits for derived visual atlas extraction (DDS -> WebP sprite packing).
+MAX_ART_SELECTED_RAW = 1024 * MIB
+MAX_ART_CACHE_BYTES = 1024 * MIB
+MAX_ART_RECORDS = 32768
+MAX_ART_NETWORK = 1024 * MIB
+
 
 def utilisation(resource_sizes, *, network_reserved=None):
     """Percentages for existing command summaries; leave receipts unchanged."""

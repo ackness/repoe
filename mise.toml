@@ -58,6 +58,10 @@ run = "uv run --locked --offline python -I -B RePoE/release/cli.py facts:dispatc
 description = "Stage and publish verified derived China-realm text as china-text/<patch>-<n> (--patch X.Y.Z, --dir DIR, --dry-run, --yes)"
 run = "uv run --locked --offline python -I -B RePoE/release/cli.py china-text:publish"
 
+[tasks."art:extract"]
+description = "Extract and pack derived PoE2 WebP sprite atlases into repoe-art-<patch>.zip + SHA256SUMS (--patch X.Y.Z, --facts ZIP)"
+run = "uv run --locked --offline python -I -B RePoE/release/cli.py art:extract"
+
 [tasks."facts:candidate"]
 description = "Export native facts; explicit source-lock/source/raw/out and optional core-skills-a0, gems-constraints-a1 or items-actors-bc profile"
 run = "uv run --locked --offline python -B -m RePoE.native.facts"
