@@ -4,7 +4,7 @@
 
 RePoE 为《流放之路》工具开发者提供游戏数据。本纯 Python 分支维护面向 [PoBR](https://github.com/ackness/pobr) 与 [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) 的 PoE2 客户端获取、解码与中立事实发布流水线，同时保留上游的 PoE1 与 PoE2 解析器。
 
-RePoE 读取客户端资源，保留其物理身份与相互关系，并打包为确定性的版本化归档（`facts/<patch>-<n>` 与 `china-text/<patch>-<n>`）。每个归档都记录其来源 pin、导出回执与验证范围。
+RePoE 读取客户端资源，保留其物理身份与相互关系，并打包为确定性的版本化归档（`facts/<patch>-<n>`、`art/<patch>-<n>` 与 `china-text/<patch>-<n>`）。每个归档都记录其来源 pin、导出回执与验证范围。
 
 ## 从这里开始
 
@@ -19,7 +19,7 @@ RePoE 读取客户端资源，保留其物理身份与相互关系，并打包�
 
 ## 在 PoBR 生态中的角色
 
-RePoE 负责客户端获取、解码、中立事实包（`facts/<patch>-<n>` 以及异步的 `china-text/<patch>-<n>`）与独立 `trade2` 交易目录快照；[poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) 负责翻译与 `locale/<patch>-<n>`；[PoBR](https://github.com/ackness/pobr) 负责常青领域规则、`pobr-pack` 编译与计算引擎。
+RePoE 负责客户端获取、解码、中立事实包（`facts/<patch>-<n>`、衍生 WebP 视觉图集 `art/<patch>-<n>` 以及异步的 `china-text/<patch>-<n>`）与独立 `trade2` 交易目录快照；[poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) 负责翻译与 `locale/<patch>-<n>`；[PoBR](https://github.com/ackness/pobr) 负责常青领域规则、`pobr-pack` 编译、计算引擎与 Web 应用。三仓本地联调与跨仓提 PR 流程见 PoBR 的[跨仓贡献指南](https://github.com/ackness/pobr/blob/master/docs/cross-repo-guide.zh-CN.md)。
 
 ## 提供什么
 
@@ -27,6 +27,7 @@ RePoE 负责客户端获取、解码、中立事实包（`facts/<patch>-<n>` 以
 | --- | --- | --- |
 | 客户端输入 | 明确选定的客户端资源、固定 schema 版本、获取回执与资源摘要 | 导出器与来源校验 |
 | 中立事实（`facts/<patch>-<n>`） | 单一确定性归档 `repoe-facts-<patch>.zip`，包含 F77 DAT/PSG 事实、制作事实、动态 `.it` 继承闭包、角色元数据（`.ot` 闭包）、补充 DAT 表、CSD 分支闭包、官方天赋树参考与英文／繁体中文展示表 | PoBR（`pobr-pack`）与 `poe2-zh-cn-stats` |
+| 视觉图集（`art/<patch>-<n>`） | 衍生 WebP 精灵图集（`repoe-art-<patch>.zip`，`repoe-art-manifest/v1`），覆盖装备、传奇、珠宝、天赋树、技能／宝石图标与 PoE2 界面框体 | PoBR Web（`web/art.lock.json`） |
 | 国服文本（`china-text/<patch>-<n>`） | 异步发布的国服衍生简体中文 CSD 与展示表（不含任何原始客户端文件） | `poe2-zh-cn-stats` |
 | 交易目录快照（独立） | 固定的只读 PoE2 `trade2` items/stats 快照（`client:trade`）与离线确定性传奇／词条目录候选（`trade:candidate`），来源回执记于 `sources/trade-catalog-receipt.json`，独立于 `facts/<patch>-<n>` 与 `sources/sources.lock.json` | PoBR 与离线目录校验 |
 | 旧版导出 | 属性、词缀、基底物品、宝石、职业、制作及其他上游 JSON 格式 | 现有 PoE 工具 |
@@ -103,7 +104,7 @@ RePoE/data/                   旧版导出的默认目录；Git 忽略
 
 | 主题 | 文档 |
 | --- | --- |
-| 事实发布流水线 | [事实提取与发布流水线](RePoE/docs/release/facts-pipeline.md)与 [RELEASING.md](RELEASING.md) |
+| 事实与图集发布流水线 | [事实提取与发布流水线](RePoE/docs/release/facts-pipeline.md)、[视觉图集流水线](RePoE/docs/release/art-pipeline.md)与 [RELEASING.md](RELEASING.md) |
 | 客户端获取与补丁观测 | [来源](RePoE/docs/client/client-sources.md)、[版本](RePoE/docs/client/client-version.md)、[草稿](RePoE/docs/client/client-source-draft.md)、[查找](RePoE/docs/client/client-index.md)、[校验](RePoE/docs/client/source-rebinding.md)、[本地捕获](RePoE/docs/client/client-capture.md)、[交易目录快照](RePoE/docs/client/client-trade-catalog.md) |
 | 原生技能与宝石 | [基础事实](RePoE/docs/native/native_facts.md)、[核心技能](RePoE/docs/native/native_core_skills.md)、[宝石约束](RePoE/docs/native/native_gems.md) |
 | 物品、角色与制作 | [物品／角色事实](RePoE/docs/native/native_items_actors.md)、[物品继承](RePoE/docs/native/native_item_inheritance.md)、[玩家上下文](RePoE/docs/native/native_player_context.md)、[制作事实](RePoE/docs/native/native_crafting_facts.md)、[交易目录导出](RePoE/docs/native/native_trade_catalog.md) |
