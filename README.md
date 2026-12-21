@@ -4,7 +4,7 @@
 
 RePoE provides game data for Path of Exile tool developers. This pure-Python fork maintains the PoE2 client acquisition, decoding and neutral facts pipeline consumed by [PoBR](https://github.com/ackness/pobr) and [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats), while retaining the upstream PoE1 and PoE2 parsers.
 
-RePoE reads client resources, preserves their physical identities and relationships, and packages them into deterministic versioned archives (`facts/<patch>-<n>` and `china-text/<patch>-<n>`). Each archive records its source pins, export receipts and validation scope.
+RePoE reads client resources, preserves their physical identities and relationships, and packages them into deterministic versioned archives (`facts/<patch>-<n>`, `art/<patch>-<n>`, and `china-text/<patch>-<n>`). Each archive records its source pins, export receipts and validation scope.
 
 ## Start here
 
@@ -19,7 +19,7 @@ RePoE reads client resources, preserves their physical identities and relationsh
 
 ## Role in the PoBR ecosystem
 
-RePoE owns client acquisition, decoding, neutral facts (`facts/<patch>-<n>`, plus asynchronous `china-text/<patch>-<n>`) and standalone `trade2` catalog snapshots; [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns translations and `locale/<patch>-<n>`; [PoBR](https://github.com/ackness/pobr) owns evergreen domain rules, `pobr-pack` compilation and the calculation engine.
+RePoE owns client acquisition, decoding, neutral facts (`facts/<patch>-<n>`, derived WebP visual atlases `art/<patch>-<n>`, plus asynchronous `china-text/<patch>-<n>`) and standalone `trade2` catalog snapshots; [poe2-zh-cn-stats](https://github.com/ackness/poe2-zh-cn-stats) owns translations and `locale/<patch>-<n>`; [PoBR](https://github.com/ackness/pobr) owns evergreen domain rules, `pobr-pack` compilation, the calculation engine and the Web app. See PoBR's [cross-repo contributor guide](https://github.com/ackness/pobr/blob/master/docs/cross-repo-guide.md) for local three-repo development.
 
 ## What is available
 
@@ -27,6 +27,7 @@ RePoE owns client acquisition, decoding, neutral facts (`facts/<patch>-<n>`, plu
 | --- | --- | --- |
 | Client inputs | Explicit client resources, schema pins, acquisition receipts and resource digests | Exporters and source verification |
 | Neutral facts (`facts/<patch>-<n>`) | Single deterministic `repoe-facts-<patch>.zip` holding F77 DAT/PSG facts, crafting facts, dynamic `.it` inheritance, character metadata (`.ot` closure), supplemental DAT tables, CSD branch closures, pinned official passive tree reference and English + Traditional Chinese display tables | PoBR (`pobr-pack`) and `poe2-zh-cn-stats` |
+| Visual art atlases (`art/<patch>-<n>`) | Derived WebP sprite sheets (`repoe-art-<patch>.zip`, `repoe-art-manifest/v1`) for items, uniques, jewels, passive tree, skill/gem icons and PoE2 UI frames | PoBR Web (`web/art.lock.json`) |
 | China text (`china-text/<patch>-<n>`) | Asynchronous derived Simplified Chinese CSD and display tables (no raw client files) | `poe2-zh-cn-stats` |
 | Trade catalog snapshots (standalone) | Fixed read-only PoE2 `trade2` items/stats snapshots (`client:trade`) and offline deterministic unique/stats candidates (`trade:candidate`), tracked via `sources/trade-catalog-receipt.json` outside `facts/<patch>-<n>` and `sources/sources.lock.json` | PoBR and offline catalog checks |
 | Legacy exports | Stats, mods, base items, gems, classes, crafting and other upstream JSON formats | Existing PoE tooling |
@@ -103,7 +104,7 @@ Which paths are upstream, where new code goes and which files must keep their by
 
 | Topic | Documentation |
 | --- | --- |
-| Facts release pipeline | [Facts extraction and publication](RePoE/docs/release/facts-pipeline.md) and [RELEASING.md](RELEASING.md) |
+| Facts & art release pipelines | [Facts extraction and publication](RePoE/docs/release/facts-pipeline.md), [visual art atlases](RePoE/docs/release/art-pipeline.md) and [RELEASING.md](RELEASING.md) |
 | Client acquisition and patch observation | [Sources](RePoE/docs/client/client-sources.md), [version](RePoE/docs/client/client-version.md), [drafts](RePoE/docs/client/client-source-draft.md), [lookup](RePoE/docs/client/client-index.md), [verification](RePoE/docs/client/source-rebinding.md), [capture](RePoE/docs/client/client-capture.md), [trade catalog](RePoE/docs/client/client-trade-catalog.md) |
 | Native skills and gems | [Base facts](RePoE/docs/native/native_facts.md), [core skills](RePoE/docs/native/native_core_skills.md), [gem constraints](RePoE/docs/native/native_gems.md) |
 | Items, actors and crafting | [Item/actor facts](RePoE/docs/native/native_items_actors.md), [item inheritance](RePoE/docs/native/native_item_inheritance.md), [player context](RePoE/docs/native/native_player_context.md), [crafting facts](RePoE/docs/native/native_crafting_facts.md), [trade catalog export](RePoE/docs/native/native_trade_catalog.md) |

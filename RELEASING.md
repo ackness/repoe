@@ -92,6 +92,28 @@ carries no numeric `game_patch`
 ([client-trade-catalog.md](RePoE/docs/client/client-trade-catalog.md),
 [native_trade_catalog.md](RePoE/docs/native/native_trade_catalog.md)).
 
+## Visual art atlases (`art/<patch>-<n>`)
+
+Frontend-ready WebP sprite atlases for equipment, uniques, jewels, passive tree,
+active skills, gems, and PoE2 UI frames are built separately from
+`repoe-facts-<patch>.zip` so fact packages stay compact and contain no binary
+artwork ([art-pipeline.md](RePoE/docs/release/art-pipeline.md)).
+
+1. Extract the derived WebP archive from a matching `repoe-facts-<patch>.zip`
+   and CDN (or `--client-ggpk`):
+
+   ```sh
+   mise run art:extract -- --patch 1.0.0.5.3 --facts .cache/release/facts-1.0.0.5.3/repoe-facts-1.0.0.5.3.zip
+   ```
+
+   This writes `repoe-art-<patch>.zip` (`repoe-art-manifest/v1`), `SHA256SUMS`,
+   and `art-summary.json` under `.cache/` with no raw client files.
+2. On a clean `origin/master` commit, maintainers tag `art/<patch>-<n>`
+   (immutable; increment `<n>` on rebuilds) and publish `repoe-art-<patch>.zip`
+   plus `SHA256SUMS` as a GitHub Release (`gh -R ackness/repoe release create`).
+3. PoBR pins the archive tag, byte length, and SHA-256 in `web/art.lock.json`
+   and fetches/verifies it with `mise run art:prepare` (in `ackness/pobr`).
+
 ## China client capture input
 
 Simplified Chinese (`zh-CN`) official display text comes from an owner-run
