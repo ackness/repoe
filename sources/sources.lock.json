@@ -35,6 +35,21 @@
         "scope": "Local source verification and candidate generation; product redistribution not reviewed."
       }
     },
+    "official-passive-tree-1.0.1": {
+      "kind": "official-passive-tree",
+      "repository": "https://github.com/grindinggear/poe2-skilltree-export",
+      "revision": "1a72b08b75823aae3110523a81f164a99511e7e7",
+      "path": "data.json",
+      "sha256": "568b170cc9eccdefd9a83aef051d8e047eafca1badd6016e0e77e22a839e4e9b",
+      "upstream_version": "1.0.1",
+      "game_patch": null,
+      "realm": "international",
+      "rights": {
+        "owner": "Grinding Gear Games",
+        "terms": "https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy",
+        "scope": "Local source verification and candidate generation; product redistribution not reviewed."
+      }
+    },
     "official-client-0.5.5.5": {
       "kind": "official-client-resource-candidate",
       "game": "poe2",

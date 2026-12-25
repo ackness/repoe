@@ -344,16 +344,61 @@ def decode_dds_image(
     return img
 
 
+def _decode_passive_jewel_art_1_0_1(raw: bytes, schema_doc: dict, base_table: dict) -> dict:
+    """Decode PoE2 1.0.1+ PassiveJewelArt.datc64, which appended a 5th string column (56B rows).
+
+    Keeps frozen upstream ``schema/poe2.json`` untouched while still running full
+    ``validate_dat`` row-width, framing, and UTF-16 string pointer verification.
+    """
+    augmented_table = {
+        **base_table,
+        "columns": [
+            *base_table["columns"],
+            {
+                "name": "SocketedImageFilled",
+                "description": None,
+                "array": False,
+                "type": "string",
+                "unique": False,
+                "localized": False,
+                "references": None,
+                "until": None,
+                "file": None,
+                "files": None,
+                "interval": False,
+            },
+        ],
+    }
+    augmented_doc = {
+        **schema_doc,
+        "tables": [augmented_table if t["name"] == "PassiveJewelArt" else t for t in schema_doc["tables"]],
+    }
+    _, aug_spec = schema_candidate._native_specification(json.dumps(augmented_doc).encode("utf-8"))
+    return facts._decode_dat("PassiveJewelArt", raw, aug_spec, augmented_table)
+
+
 def decode_visual_tables(raw_tables: Mapping[str, bytes], *, schema_root: Path = ROOT) -> dict[str, list[dict]]:
     """Decode ``ItemVisualIdentity``, ``PassiveJewelArt``, and ``PassiveJewelUniqueArt`` via native schema."""
     _, schema = schema_candidate._inputs(schema_root)
     _, spec = schema_candidate._native_specification(schema)
-    schemas = {table["name"]: table for table in envelope._decode(schema)["tables"]}
+    schema_doc = envelope._decode(schema)
+    schemas = {table["name"]: table for table in schema_doc["tables"]}
     decoded: dict[str, list[dict]] = {}
     for table_name in ("ItemVisualIdentity", "PassiveJewelArt", "PassiveJewelUniqueArt"):
         if table_name not in raw_tables:
             continue
-        result = facts._decode_dat(table_name, raw_tables[table_name], spec, schemas[table_name])
+        raw = raw_tables[table_name]
+        try:
+            result = facts._decode_dat(table_name, raw, spec, schemas[table_name])
+        except ValueError as error:
+            if (
+                table_name == "PassiveJewelArt"
+                and "exact physical row width/framing mismatch" in str(error)
+                and len(schemas[table_name]["columns"]) == 4
+            ):
+                result = _decode_passive_jewel_art_1_0_1(raw, schema_doc, schemas[table_name])
+            else:
+                raise
         decoded[table_name] = result["rows"]
     return decoded
 

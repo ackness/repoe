@@ -144,6 +144,43 @@ class NativeArtTests(unittest.TestCase):
             {"sheet": "tree-frames", "x": 10, "y": 20, "w": 80, "h": 80},
         )
 
+    def test_decode_visual_tables_supports_1_0_1_passive_jewel_art_56b_layout(self):
+        magic = b"\xbb" * 8
+        null_ref = (0xFEFEFEFEFEFEFEFE, 0xFEFEFEFEFEFEFEFE)
+
+        def build_dat(strings_per_row: list[tuple[int, tuple[str, ...]]]) -> bytes:
+            data = bytearray(magic)
+            rows_buf = bytearray()
+            for base_row, strings in strings_per_row:
+                offsets = []
+                for s in strings:
+                    offsets.append(len(data))
+                    data.extend(s.encode("utf-16-le") + b"\x00\x00\x00\x00")
+                rows_buf.extend(struct.pack("<QQ", base_row, 0))
+                rows_buf.extend(struct.pack("<QQ", offsets[0], offsets[1]))
+                rows_buf.extend(struct.pack("<QQ", *null_ref))
+                if len(offsets) > 2:
+                    rows_buf.extend(struct.pack("<Q", offsets[2]))
+            return struct.pack("<I", len(strings_per_row)) + bytes(rows_buf) + bytes(data)
+
+        raw_48 = build_dat([(626, ("Art/Ruby", "Art/RubyLarge"))])
+        rows_48 = art.decode_visual_tables({"PassiveJewelArt": raw_48})["PassiveJewelArt"]
+        self.assertEqual(len(rows_48), 1)
+        self.assertEqual(rows_48[0]["values"]["BaseItemTypesKey"], 626)
+        self.assertEqual(rows_48[0]["values"]["SocketedImage"], "Art/Ruby")
+
+        raw_56 = build_dat([(626, ("Art/Ruby", "Art/RubyLarge", "Art/JewelSocketFilledRed"))])
+        rows_56 = art.decode_visual_tables({"PassiveJewelArt": raw_56})["PassiveJewelArt"]
+        self.assertEqual(len(rows_56), 1)
+        self.assertEqual(rows_56[0]["values"]["BaseItemTypesKey"], 626)
+        self.assertEqual(rows_56[0]["values"]["SocketedImage"], "Art/Ruby")
+        self.assertEqual(rows_56[0]["values"]["SocketedImageFilled"], "Art/JewelSocketFilledRed")
+
+        # Unexpected 64-byte row width must still fail strictly.
+        raw_64 = struct.pack("<I", 1) + (b"\x00" * 64) + magic
+        with self.assertRaisesRegex(ValueError, "exact physical row width/framing mismatch"):
+            art.decode_visual_tables({"PassiveJewelArt": raw_64})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -177,9 +177,17 @@ def _target(target):
     return valid_patch(target["game_patch"])
 
 
+def _patch_prefix(patch):
+    return tuple(int(re.match(r"[0-9]+", part).group(0)) for part in valid_patch(patch).split("."))
+
+
 def official_tree_lock_key(patch=None):
-    if patch is not None and int(valid_patch(patch).split(".", 1)[0]) >= 1:
-        return "official-passive-tree-1.0.0"
+    if patch is not None:
+        version = _patch_prefix(patch)
+        if version >= (1, 0, 1):
+            return "official-passive-tree-1.0.1"
+        if version >= (1, 0):
+            return "official-passive-tree-1.0.0"
     return "official-passive-tree"
 
 
