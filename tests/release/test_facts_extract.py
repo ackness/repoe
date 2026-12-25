@@ -175,3 +175,11 @@ class ExtractionTest(unittest.TestCase):
             extract.official_tree_spec(patch="1.0.0.1")["filename"],
             "official-tree-73854d1d.json",
         )
+        self.assertEqual(
+            extract.official_tree_spec(patch="1.0.0.5.3")["filename"],
+            "official-tree-73854d1d.json",
+        )
+        self.assertEqual(
+            extract.official_tree_spec(patch="1.0.1.2.2")["filename"],
+            "official-tree-1a72b08b.json",
+        )
