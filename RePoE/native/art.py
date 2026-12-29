@@ -7,6 +7,8 @@ atlases and a single ``repoe-art-manifest/v1`` JSON index.
 """
 
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import hashlib
 from io import BytesIO
 import json
@@ -15,7 +17,7 @@ import re
 import struct
 
 import brotli
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from . import envelope, facts, schema_candidate
 
@@ -326,6 +328,18 @@ def decode_dds_image(
     """Decode unwrapped DDS bytes into an RGBA PIL image with optional flask compose, crop, and downscale."""
     with Image.open(BytesIO(dds_bytes)) as opened:
         img = opened.convert("RGBA")
+    return _render_sprite(img, composition, crop_box, max_size)
+
+
+def _render_sprite(
+    img: Image.Image,
+    composition: int,
+    crop_box: tuple[int, int, int, int] | None,
+    max_size: tuple[int, int] | None,
+    *,
+    shared: bool = False,
+) -> Image.Image:
+    original = img
     if composition == 1:
         img = compose_flask(img)
     if crop_box is not None:
@@ -339,9 +353,72 @@ def decode_dds_image(
         )
         if box[2] > box[0] and box[3] > box[1]:
             img = img.crop(box)
+
     if max_size is not None and (img.width > max_size[0] or img.height > max_size[1]):
+        # thumbnail mutates its input, including when an invalid crop falls back to the full texture.
+        if shared and img is original:
+            img = img.copy()
         img.thumbnail(max_size, Image.Resampling.LANCZOS)
     return img
+
+
+@dataclass(frozen=True)
+class SpriteSource:
+    path: str
+    composition: int = 0
+    crop_box: tuple[int, int, int, int] | None = None
+    max_size: tuple[int, int] | None = None
+
+
+def decode_sprites(
+    pool: ThreadPoolExecutor,
+    raw_dds: Mapping[str, bytes],
+    targets: Mapping[str, SpriteSource],
+    errors: list[str],
+    *,
+    prefix: str = "",
+) -> dict[str, Image.Image]:
+    """Decode each texture once per batch and report failures in the caller's target order."""
+    # Load Pillow's shared plugin registry before any workers open images.
+    Image.init()
+    by_path: dict[str, list[str]] = {}
+    for key, source in targets.items():
+        if source.path in raw_dds:
+            by_path.setdefault(source.path, []).append(key)
+
+    def decode(path):
+        keys = by_path[path]
+        try:
+            dds = extract_dds_bytes(raw_dds[path], raw_dds.get)
+            img = decode_dds_image(dds)
+        except UnidentifiedImageError:
+            # Pillow's message includes the process-specific BytesIO address.
+            return dict.fromkeys(keys, "cannot identify DDS image")
+        except Exception as exc:
+            return dict.fromkeys(keys, str(exc))
+
+        sprites = {}
+        for key in keys:
+            source = targets[key]
+            try:
+                sprites[key] = _render_sprite(
+                    img, source.composition, source.crop_box, source.max_size, shared=len(keys) > 1
+                )
+            except Exception as exc:
+                sprites[key] = str(exc)
+        return sprites
+
+    results = {}
+    for sprites in pool.map(decode, by_path):
+        results.update(sprites)
+    images = {}
+    for key in targets:
+        result = results.get(key)
+        if isinstance(result, str):
+            errors.append(f"{prefix}{key}: {result}")
+        elif result is not None:
+            images[key] = result
+    return images
 
 
 def _decode_passive_jewel_art_1_0_1(raw: bytes, schema_doc: dict, base_table: dict) -> dict:
@@ -418,6 +495,7 @@ def pack_sprite_sheets(
     padding: int = 2,
     quality: int = 86,
     lossless: bool = False,
+    pool: ThreadPoolExecutor | None = None,
 ) -> tuple[dict[str, tuple[bytes, int, int]], dict[str, dict[str, int | str]]]:
     """Deterministically shelf-pack RGBA images into bounded WebP sprite sheets.
 
@@ -472,16 +550,24 @@ def pack_sprite_sheets(
 
     flush_page()
 
-    sheets: dict[str, tuple[bytes, int, int]] = {}
-    frames: dict[str, dict[str, int | str]] = {}
-    single = len(pages) == 1
-    for idx, (page_items, page_w, page_h) in enumerate(pages):
-        sheet_id = sheet_prefix if single else f"{sheet_prefix}-{idx}"
+    def encode_page(indexed_page):
+        idx, (page_items, page_w, page_h) = indexed_page
+        sheet_id = sheet_prefix if len(pages) == 1 else f"{sheet_prefix}-{idx}"
+        page_frames = {}
         canvas = Image.new("RGBA", (page_w, page_h), (0, 0, 0, 0))
         for key, img, x, y in page_items:
             canvas.paste(img, (x, y))
-            frames[key] = {"sheet": sheet_id, "x": x, "y": y, "w": img.width, "h": img.height}
-        sheets[sheet_id] = (encode_webp(canvas, quality=quality, lossless=lossless), page_w, page_h)
+            page_frames[key] = {"sheet": sheet_id, "x": x, "y": y, "w": img.width, "h": img.height}
+        webp = encode_webp(canvas, quality=quality, lossless=lossless)
+        return sheet_id, (webp, page_w, page_h), page_frames
+
+    sheets: dict[str, tuple[bytes, int, int]] = {}
+    frames: dict[str, dict[str, int | str]] = {}
+    Image.init()
+    map_pages = pool.map if pool is not None else map
+    for sheet_id, sheet, page_frames in map_pages(encode_page, enumerate(pages)):
+        sheets[sheet_id] = sheet
+        frames.update(page_frames)
     return sheets, frames
 
 

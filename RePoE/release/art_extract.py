@@ -11,6 +11,7 @@ Produces ``repoe-art-<patch>.zip``, ``SHA256SUMS``, and ``art-summary.json``:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import urllib.request
@@ -252,6 +253,7 @@ def extract_art(
     max_cell_px: int = 64,
     item_quality: int = 74,
     ui_quality: int = 86,
+    workers: int | None = None,
 ):
     valid_patch(patch)
     (
@@ -479,106 +481,51 @@ def extract_art(
         if decoder is not None:
             decoder.close()
 
-    def redirect_resolver(target: str) -> bytes | None:
-        return raw_dds.get(target)
-
-    # 6. Decode and pack item/unique sprites into compact 512px slot-aligned sheets
-    decoded_by_bucket: dict[str, dict[str, Image.Image]] = {}
     decode_errors: list[str] = []
-    for (dds, comp), (max_gw, max_gh) in sorted(art_targets.items()):
-        raw = raw_dds.get(dds)
-        if raw is None:
-            continue
-        try:
-            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
-            img = native_art.decode_dds_image(
-                unwrapped,
-                composition=comp,
-                max_size=(max_gw * max_cell_px, max_gh * max_cell_px),
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        # 6. Decode and pack item/unique sprites into compact 512px slot-aligned sheets.
+        item_targets = {
+            f"{dds}#{comp}": native_art.SpriteSource(dds, comp, max_size=(gw * max_cell_px, gh * max_cell_px))
+            for (dds, comp), (gw, gh) in sorted(art_targets.items())
+        }
+        items = native_art.decode_sprites(pool, raw_dds, item_targets, decode_errors)
+        decoded_by_bucket: dict[str, dict[str, Image.Image]] = {}
+        for key, img in items.items():
+            source = item_targets[key]
+            bucket = art_bucket[source.path, source.composition]
+            decoded_by_bucket.setdefault(bucket, {})[key] = img
+
+        def pack(images, prefix, max_dim, quality):
+            sheets, frames = native_art.pack_sprite_sheets(
+                images, sheet_prefix=prefix, max_dim=max_dim, padding=2, quality=quality, pool=pool
             )
-            bucket = art_bucket.get((dds, comp), "items-melee")
-            decoded_by_bucket.setdefault(bucket, {})[f"{dds}#{comp}"] = img
-        except Exception as exc:
-            decode_errors.append(f"{dds}#{comp}: {exc}")
+            all_sheets.update(sheets)
+            return frames
 
-    total_decoded = sum(len(v) for v in decoded_by_bucket.values())
-    log(f"packing {total_decoded} deduplicated item/unique textures across {len(decoded_by_bucket)} slot buckets")
-    item_frames: dict[str, dict[str, int | str]] = {}
-    for bucket_name in sorted(decoded_by_bucket):
-        bucket_sheets, bucket_frames = native_art.pack_sprite_sheets(
-            decoded_by_bucket[bucket_name],
-            sheet_prefix=bucket_name,
-            max_dim=512,
-            padding=2,
-            quality=item_quality,
-        )
-        all_sheets.update(bucket_sheets)
-        item_frames.update(bucket_frames)
+        log(f"packing {len(items)} deduplicated item/unique textures across {len(decoded_by_bucket)} slot buckets")
+        item_frames: dict[str, dict[str, int | str]] = {}
+        for bucket, images in sorted(decoded_by_bucket.items()):
+            item_frames.update(pack(images, bucket, 512, item_quality))
 
-    # 7. Decode and pack socketed jewel icons
-    decoded_jewels: dict[str, Image.Image] = {}
-    for art_key, (dds, x1, y1, x2, y2) in sorted(jewel_ui_targets.items()):
-        raw = raw_dds.get(dds)
-        if raw is None:
-            continue
-        try:
-            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
-            decoded_jewels[art_key] = native_art.decode_dds_image(
-                unwrapped, crop_box=(x1, y1, x2, y2), max_size=(160, 160)
-            )
-        except Exception as exc:
-            decode_errors.append(f"{art_key}: {exc}")
-    jewel_sheets, jewel_frames = native_art.pack_sprite_sheets(
-        decoded_jewels, sheet_prefix="jewel-sockets", max_dim=1024, padding=2, quality=90
-    )
-    all_sheets.update(jewel_sheets)
+        # 7-8. Socketed jewel icons and UI frames share large source textures within each group.
+        def decode_crops(entries, *, prefix="", max_size=None):
+            targets = {
+                key: native_art.SpriteSource(path, crop_box=(x1, y1, x2, y2), max_size=max_size)
+                for key, (path, x1, y1, x2, y2) in sorted(entries.items())
+            }
+            return native_art.decode_sprites(pool, raw_dds, targets, decode_errors, prefix=prefix)
 
-    # 8. Decode and pack PoE2 UI frame textures
-    decoded_ui: dict[str, Image.Image] = {}
-    for ui_key, (dds, x1, y1, x2, y2) in sorted(ui_targets.items()):
-        raw = raw_dds.get(dds)
-        if raw is None:
-            continue
-        try:
-            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
-            decoded_ui[ui_key] = native_art.decode_dds_image(unwrapped, crop_box=(x1, y1, x2, y2))
-        except Exception as exc:
-            decode_errors.append(f"ui:{ui_key}: {exc}")
-    ui_sheets, ui_frames = native_art.pack_sprite_sheets(
-        decoded_ui, sheet_prefix="ui-frames", max_dim=2048, padding=2, quality=ui_quality
-    )
-    all_sheets.update(ui_sheets)
+        jewel_frames = pack(decode_crops(jewel_ui_targets, max_size=(160, 160)), "jewel-sockets", 1024, 90)
+        ui_frames = pack(decode_crops(ui_targets, prefix="ui:"), "ui-frames", 2048, ui_quality)
 
-    # 8b. Decode and pack player active skill bar icons and skill/support gem 2D icons into 512px sheets
-    decoded_skills: dict[str, Image.Image] = {}
-    for dds in sorted(skill_dds_targets):
-        raw = raw_dds.get(dds)
-        if raw is None:
-            continue
-        try:
-            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
-            decoded_skills[dds] = native_art.decode_dds_image(unwrapped, max_size=(64, 64))
-        except Exception as exc:
-            decode_errors.append(f"skill:{dds}: {exc}")
-    skill_sheets, skill_frames_by_dds = native_art.pack_sprite_sheets(
-        decoded_skills, sheet_prefix="skills-icons", max_dim=512, padding=2, quality=76
-    )
-    all_sheets.update(skill_sheets)
+        # 8b. Player active skill bar icons and skill/support gem 2D icons.
+        def pack_icons(paths, prefix, sheet_prefix):
+            targets = {dds: native_art.SpriteSource(dds, max_size=(64, 64)) for dds in sorted(paths)}
+            images = native_art.decode_sprites(pool, raw_dds, targets, decode_errors, prefix=prefix)
+            return pack(images, sheet_prefix, 512, 76)
 
-    decoded_gems: dict[str, Image.Image] = {}
-    for dds in sorted(gem_dds_targets):
-        raw = raw_dds.get(dds)
-        if raw is None:
-            continue
-        try:
-            unwrapped = native_art.extract_dds_bytes(raw, redirect_resolver)
-            decoded_gems[dds] = native_art.decode_dds_image(unwrapped, max_size=(64, 64))
-        except Exception as exc:
-            decode_errors.append(f"gem:{dds}: {exc}")
-    gem_sheets, gem_frames_by_dds = native_art.pack_sprite_sheets(
-        decoded_gems, sheet_prefix="items-gems", max_dim=512, padding=2, quality=76
-    )
-    all_sheets.update(gem_sheets)
+        skill_frames_by_dds = pack_icons(skill_dds_targets, "skill:", "skills-icons")
+        gem_frames_by_dds = pack_icons(gem_dds_targets, "gem:", "items-gems")
 
     # 9. Assemble manifest mappings (items_by_name aliases into items to keep manifest compact)
     items_manifest: dict[str, dict] = {}
