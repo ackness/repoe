@@ -1,6 +1,7 @@
 """Build and verify native PoE2 schema candidates without replacing PyPoE data."""
 
 import argparse
+from functools import lru_cache
 import importlib.metadata
 import importlib.util
 import json
@@ -10,8 +11,18 @@ import re
 import sys
 import tempfile
 import tomllib
+from types import CodeType
 
 from RePoE.native.envelope import ROOT, sha256 as _sha
+from RePoE.native.tools import active_pin_sha256
+
+
+_SPECIFICATIONS: dict[tuple[str, str], tuple[bytes, CodeType, tuple[tuple[str, int], ...]]] = {}
+
+
+@lru_cache(maxsize=1)
+def _schema_version(schema):
+    return json.loads(schema)["version"]
 
 
 def _inputs(root):
@@ -28,7 +39,7 @@ def _inputs(root):
     if (
         source["schema_version"] != 1
         or source["kind"] != "build-tool-schema-input"
-        or json.loads(schema)["version"] != source["schema_format"]
+        or _schema_version(schema) != source["schema_format"]
     ):
         raise ValueError("Unsupported schema input receipt")
     project = tomllib.loads((root / "pyproject.toml").read_text())
@@ -76,24 +87,37 @@ def _inputs(root):
     }, schema
 
 
-def _native_specification(schema):
+def _compile_specification(schema):
     # Calls the pinned upstream converter; no legacy adaptation or copied parser.
     from PyPoE.poe.file.specification.generation import import_dat_schema as converter
 
     tables = converter._load_dat_schema_tables(schema.decode("utf-8"), 2)
     text = converter._convert_tables(tables, {}, 2)
+    columns = tuple((table.name, sum(2 if column.interval else 1 for column in table.columns)) for table in tables)
+    return text.encode("utf-8"), compile(text, "<verified-native-schema>", "exec"), columns
+
+
+def _native_specification(schema):
+    pin = active_pin_sha256()
+    key = (pin, _sha(schema)) if pin is not None else None
+    cached = _SPECIFICATIONS.get(key) if key is not None else None
+    raw, code, columns = cached or _compile_specification(schema)
+    # Each execution binds fresh fields to the current PyPoE classes.
     namespace = {"__name__": "repoe_native_schema"}
-    exec(compile(text, "<verified-native-schema>", "exec"), namespace)
+    exec(code, namespace)
     specification = namespace["specification"]
     specification.validate()
-    if len(specification) != len(tables):
+    if len(specification) != len(columns):
         raise ValueError("Native conversion changed the table inventory")
-    for table in tables:
-        converted = specification[f"{table.name}.dat"]
-        expected = sum(2 if column.interval else 1 for column in table.columns)
+    for name, expected in columns:
+        converted = specification[f"{name}.dat"]
         if len(converted.fields) != expected or converted.virtual_fields:
-            raise ValueError(f"Native conversion lost columns or added compatibility views: {table.name}")
-    return text.encode("utf-8"), specification
+            raise ValueError(f"Native conversion lost columns or added compatibility views: {name}")
+    if key is not None and cached is None:
+        # Retain only the last validated schema, never a mutable specification.
+        _SPECIFICATIONS.clear()
+        _SPECIFICATIONS[key] = raw, code, columns
+    return raw, specification
 
 
 def _document(inputs, raw, specification):

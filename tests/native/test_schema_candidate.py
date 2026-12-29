@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from RePoE.native import schema_candidate as candidate
+from RePoE.native import tools
 from RePoE.parser.util import create_relational_reader
 
 
@@ -59,6 +60,28 @@ class SchemaCandidateTests(unittest.TestCase):
         self.assertEqual(receipt["validation"]["compatibility_views"], 0)
         self.assertEqual(list(spec["Proof.dat"].fields), ["Value"])
         self.assertIn("blocked", receipt["publication"])
+
+    def test_cached_conversion_is_isolated_and_bound_to_both_pins(self):
+        schema = (self.root / "schema/poe2.json").read_bytes()
+        with tools.pinned_pypoe():
+            raw, first = candidate._native_specification(schema)
+            first["Proof.dat"].fields.clear()
+
+        with patch.object(candidate, "_compile_specification", wraps=candidate._compile_specification) as compile_spec:
+            with tools.pinned_pypoe():
+                replay, fresh = candidate._native_specification(schema)
+                compile_spec.assert_not_called()
+                self.assertEqual(raw, replay)
+                self.assertIsNot(type(first), type(fresh))
+                self.assertEqual(list(fresh["Proof.dat"].fields), ["Value"])
+
+            pin = self.root / "pin.json"
+            pin.write_bytes(tools.PIN.read_bytes() + b"\n")
+            with patch.object(tools, "PIN", pin), tools.pinned_pypoe():
+                candidate._native_specification(schema)
+                compile_spec.assert_called_once_with(schema)
+                candidate._native_specification(schema + b"\n")
+                self.assertEqual(compile_spec.call_count, 2)
 
     def test_real_relational_reader_decodes_using_the_candidate(self):
         candidate.create_candidate(self.output, root=self.root)

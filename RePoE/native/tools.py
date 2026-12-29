@@ -1,7 +1,7 @@
 """Bind native decoding to reviewed Git bytes, including the bytes Python executes.
 
 The pin is repository-owned, never taken from an installed wheel's RECORD or a
-candidate manifest. A private import context avoids cached bytecode and already
+candidate manifest. A private import context avoids on-disk bytecode and already
 loaded modules. This is not a sandbox against a hostile Python process or OS.
 """
 
@@ -14,6 +14,7 @@ import io
 import json
 from pathlib import Path
 import sys
+from types import CodeType
 
 from RePoE.native.envelope import ROOT, sha256 as _sha
 
@@ -21,6 +22,7 @@ from RePoE.native.envelope import ROOT, sha256 as _sha
 PIN = ROOT / "schema/pypoe-sources.json"
 REVISION = "66d1d7442c5718260e1a8efd24989d22987e91af"
 URL = "https://github.com/repoe-fork/pypoe.git"
+_COMPILED: dict[tuple[str, str], CodeType] = {}
 
 
 def _matches_origin(spec, expected):
@@ -65,12 +67,15 @@ class _SourceLoader(importlib.abc.Loader):
                 return io.StringIO(self.sources["poe/file/specification/generation/template.py"].decode("utf-8"))
 
             module.open = pinned_open
-        exec(compile(self.raw, str(self.path), "exec", dont_inherit=True), module.__dict__)
+        key = (_sha(self.raw), str(self.path))
+        if key not in _COMPILED:
+            _COMPILED[key] = compile(self.raw, str(self.path), "exec", dont_inherit=True)
+        exec(_COMPILED[key], module.__dict__)
 
 
 class _Finder(importlib.abc.MetaPathFinder):
-    def __init__(self, root, sources):
-        self.root, self.sources = root, sources
+    def __init__(self, root, sources, pin_sha256):
+        self.root, self.sources, self.pin_sha256 = root, sources, pin_sha256
 
     def find_spec(self, fullname, path=None, target=None):
         if fullname != "PyPoE" and not fullname.startswith("PyPoE."):
@@ -90,6 +95,11 @@ class _Finder(importlib.abc.MetaPathFinder):
             loader=_SourceLoader(expected, self.sources[name], self.sources),
             submodule_search_locations=[str(expected.parent)] if name == package else None,
         )
+
+
+def active_pin_sha256():
+    """Only share converter output within verified import contexts."""
+    return next((finder.pin_sha256 for finder in sys.meta_path if isinstance(finder, _Finder)), None)
 
 
 def _is_pypoe(name):
@@ -121,12 +131,12 @@ def pinned_pypoe():
         raise ValueError("PyPoE import path differs from pinned installation")
     sources = _sources(root, pin["sources"])
     previous = {name: module for name, module in sys.modules.copy().items() if _is_pypoe(name)}
-    finder = _Finder(root, sources)
+    finder = _Finder(root, sources, _sha(pin_bytes))
     try:
         for name in previous:
             del sys.modules[name]
         sys.meta_path.insert(0, finder)
-        yield {"pin_sha256": _sha(pin_bytes), "sources": {name: _sha(raw) for name, raw in sources.items()}}
+        yield {"pin_sha256": finder.pin_sha256, "sources": {name: _sha(raw) for name, raw in sources.items()}}
         if PIN.read_bytes() != pin_bytes or _sources(root, pin["sources"]) != sources:
             raise ValueError("Pinned PyPoE inputs changed during native operation")
     finally:

@@ -15,6 +15,10 @@ from RePoE.client import limits
 from tests.client.test_export_receipt import check_exporter, checkout
 
 
+# Each batch can build its own read-only schema fixture.
+PARALLEL_BATCH_SIZE = 5
+
+
 class SelectedTablesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
