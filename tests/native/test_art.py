@@ -1,5 +1,6 @@
 """Offline unit tests for RePoE.native.art (DDS unwrap, flask compose, UIImages1, WebP atlas packing)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import struct
 import unittest
@@ -109,6 +110,38 @@ class NativeArtTests(unittest.TestCase):
         decoded = art.decode_dds_image(dds, crop_box=(2, 2, 11, 11), max_size=(5, 5))
         self.assertEqual(decoded.size, (5, 5))
 
+    def test_decode_sprites_preserves_shared_textures_and_error_order(self):
+        dds = _make_uncompressed_dds(Image.new("RGBA", (16, 16), (40, 60, 90, 255)))
+        raw = {
+            "atlas": struct.pack("<I", len(dds)) + brotli.compress(dds),
+            "redirect": b"*atlas",
+            "bad": b"DDS ",
+            "short": b"x",
+        }
+        targets = {
+            "a": art.SpriteSource("bad"),
+            "b": art.SpriteSource("atlas", crop_box=(20, 20, 25, 25), max_size=(4, 4)),
+            "c": art.SpriteSource("short"),
+            "d": art.SpriteSource("redirect", max_size=(8, 8)),
+            "e": art.SpriteSource("bad"),
+            "f": art.SpriteSource("atlas", crop_box=(8, 8, 15, 15)),
+            "g": art.SpriteSource("missing"),
+        }
+        for workers in (1, 4):
+            errors = []
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                images = art.decode_sprites(pool, raw, targets, errors, prefix="ui:")
+            self.assertEqual([(k, v.size) for k, v in images.items()], [("b", (4, 4)), ("d", (8, 8)), ("f", (8, 8))])
+            self.assertEqual(images["d"].tobytes(), images["f"].tobytes())
+            self.assertEqual(
+                errors,
+                [
+                    "ui:a: cannot identify DDS image",
+                    "ui:c: Truncated compressed DDS payload",
+                    "ui:e: cannot identify DDS image",
+                ],
+            )
+
     def test_pack_sprite_sheets_deterministic_and_non_overlapping(self):
         images = {
             "a": Image.new("RGBA", (64, 96), (255, 0, 0, 255)),
@@ -116,9 +149,12 @@ class NativeArtTests(unittest.TestCase):
             "c": Image.new("RGBA", (128, 64), (0, 0, 255, 255)),
         }
         sheets1, frames1 = art.pack_sprite_sheets(images, sheet_prefix="items", max_dim=160, padding=2)
-        sheets2, frames2 = art.pack_sprite_sheets(images, sheet_prefix="items", max_dim=160, padding=2)
-        self.assertEqual(frames1, frames2)
-        self.assertEqual(sheets1, sheets2)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            sheets2, frames2 = art.pack_sprite_sheets(
+                dict(reversed(images.items())), sheet_prefix="items", max_dim=160, padding=2, pool=pool
+            )
+        self.assertEqual(list(frames1.items()), list(frames2.items()))
+        self.assertEqual(list(sheets1.items()), list(sheets2.items()))
         self.assertGreaterEqual(len(sheets1), 2)
         for sheet_id, (webp_bytes, w, h) in sheets1.items():
             with Image.open(BytesIO(webp_bytes)) as opened:
